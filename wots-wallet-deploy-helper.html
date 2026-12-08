@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>WOTS-PQ-Deploy Helper/Quantum Wallet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+      :root {
+        --bg: #eef1ef;
+        --surface: #ffffff;
+        --surface-2: #e4eae7;
+        --ink: #131a17;
+        --ink-2: #48554f;
+        --line: #c9d4ce;
+        --accent: #0b6e5d;
+        --accent-ink: #ffffff;
+        --accent-soft: #d9ece7;
+        --warn-bg: #fdf0dc;
+        --warn-line: #dfa83e;
+        --warn-ink: #6b4a08;
+        --danger-bg: #fbe7e3;
+        --danger-line: #d66a55;
+        --danger-ink: #7c2716;
+        --ok: #177245;
+        --ok-bg: #e0f2e6;
+        --mono-bg: #e8edea;
+        --shadow: 0 1px 2px rgba(19, 26, 23, .06), 0 8px 24px rgba(19, 26, 23, .06);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b100e;
+          --surface: #131a17;
+          --surface-2: #1a231f;
+          --ink: #e8efec;
+          --ink-2: #9db0a7;
+          --line: #2b3833;
+          --accent: #2fbf9f;
+          --accent-ink: #06231c;
+          --accent-soft: #17382f;
+          --warn-bg: #33270e;
+          --warn-line: #a97c22;
+          --warn-ink: #f0c877;
+          --danger-bg: #3a1a13;
+          --danger-line: #a34a36;
+          --danger-ink: #f2a08d;
+          --ok: #4cc984;
+          --ok-bg: #14301f;
+          --mono-bg: #1c2622;
+          --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        * { transition: none !important; }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 64px; }
+      .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .break { word-break: break-all; overflow-wrap: anywhere; }
+
+      /* Header */
+      .masthead { padding: 18px 0 6px; }
+      .masthead h1 { font-size: clamp(1.7rem, 5.4vw, 2.5rem); line-height: 1.08; font-weight: 800; letter-spacing: -.02em; margin: 0 0 10px; }
+      .masthead p.lede { font-size: 1.05rem; color: var(--ink-2); margin: 0; max-width: 62ch; }
+      .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+      .fact { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: .85rem; font-weight: 600; }
+      .fact span { color: var(--ink-2); font-weight: 500; }
+
+      /* Progress */
+      .progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 22px 0 6px; }
+      .progress a {
+        display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink-2);
+        background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+        font-size: .82rem; font-weight: 600; min-height: 2.75rem;
+      }
+      .progress .pnum {
+        flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--surface-2); color: var(--ink); font-size: .78rem; font-weight: 700;
+      }
+      .progress a.done { color: var(--ink); border-color: var(--accent); }
+      .progress a.done .pnum { background: var(--accent); color: var(--accent-ink); }
+      @media (max-width: 560px) { .progress { grid-template-columns: repeat(2, 1fr); } }
+
+      /* Sections */
+      section.step {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+        box-shadow: var(--shadow); padding: 22px 20px; margin-top: 20px;
+      }
+      .step-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 6px; }
+      .step-num {
+        flex: 0 0 auto; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+        background: var(--ink); color: var(--bg); font-weight: 800; font-size: 1.05rem;
+      }
+      .step-head h2 { margin: 2px 0 2px; font-size: 1.3rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+      .step-head p { margin: 0; color: var(--ink-2); font-size: .95rem; }
+      h3.sub { font-size: 1.02rem; font-weight: 700; margin: 22px 0 6px; }
+      p { margin: 8px 0; }
+      .small { font-size: .88rem; color: var(--ink-2); }
+      a { color: var(--accent); font-weight: 600; }
+      ul.tight { margin: 6px 0 6px 18px; padding: 0; }
+      ul.tight li { margin: 4px 0; }
+      ol.steplist { margin: 8px 0 8px 20px; padding: 0; }
+      ol.steplist li { margin: 7px 0; }
+
+      /* Alerts */
+      .alert { border-radius: 12px; padding: 13px 15px; margin: 14px 0; font-size: .94rem; border: 1px solid; }
+      .alert strong { display: block; margin-bottom: 2px; }
+      .alert.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+      .alert.danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-ink); }
+      .alert.local { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+
+      /* Forms */
+      label.field { display: block; margin: 14px 0 0; }
+      label.field > span { display: block; font-weight: 700; font-size: .92rem; margin-bottom: 5px; }
+      label.field .hint { font-weight: 500; color: var(--ink-2); font-size: .84rem; margin-top: 4px; display: block; }
+      input[type="text"], input[type="number"] {
+        width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+        background: var(--bg); color: var(--ink); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .92rem;
+      }
+      input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      input.invalid { border-color: var(--danger-line); }
+      .field-error { color: var(--danger-ink); font-size: .85rem; font-weight: 600; margin-top: 4px; }
+      label.field > span.field-error { display: none; }
+      label.field > span.field-error.show { display: block; }
+      .grid2 { display: grid; grid-template-columns: 1fr 180px; gap: 14px; }
+      @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+        font: inherit; font-weight: 700; font-size: .95rem; padding: 10px 16px; cursor: pointer; min-height: 2.75rem;
+        transition: background .15s ease, transform .1s ease; text-decoration: none;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .btn.block { width: 100%; }
+      .btn[disabled] { opacity: .55; cursor: wait; }
+      .btnrow { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 4px; }
+      .copybtn {
+        flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+        border-radius: 8px; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 10px; cursor: pointer; min-height: 2.25rem;
+      }
+      .copybtn.copied { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+
+      /* Value rows */
+      .vrow {
+        display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; margin-top: 10px;
+        background: var(--mono-bg); border-radius: 10px;
+      }
+      .vrow .vbody { flex: 1 1 auto; min-width: 0; }
+      .vrow .vlabel { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 2px; }
+      .vrow .vval { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .88rem; word-break: break-all; overflow-wrap: anywhere; }
+      .vrow.hero { background: var(--accent-soft); border: 1px solid var(--accent); }
+      .nonce-tag { font-family: "IBM Plex Mono", monospace; font-size: .78rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+
+      /* Status chips */
+      .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font-size: .8rem; font-weight: 700; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
+      .chip.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+      .chip.bad { background: var(--danger-bg); color: var(--danger-ink); border-color: var(--danger-line); white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+      .chip.wait { color: var(--ink-2); }
+
+      .matchline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+      .hidden { display: none !important; }
+      .divider { border: none; border-top: 1px solid var(--line); margin: 20px 0 4px; }
+
+      /* Key list */
+      .keyitem { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+      .keyitem .khead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .keyitem .khead strong { font-size: .98rem; }
+      .secretbox { background: var(--mono-bg); border-radius: 10px; padding: 11px 12px; margin-top: 10px; }
+      .secretbox .vval { letter-spacing: .02em; }
+
+      /* Checklist */
+      ul.checks { list-style: none; margin: 10px 0; padding: 0; }
+      ul.checks li { display: flex; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+      ul.checks li:last-child { border-bottom: none; }
+      .box {
+        flex: 0 0 auto; width: 21px; height: 21px; margin-top: 2px; border-radius: 6px;
+        border: 2px solid var(--accent); display: grid; place-items: center; color: var(--accent); font-size: .8rem; font-weight: 800;
+      }
+      pre.summary {
+        background: var(--mono-bg); border-radius: 12px; padding: 14px; font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: .82rem; line-height: 1.6; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; margin: 10px 0 0;
+      }
+      footer { margin-top: 28px; color: var(--ink-2); font-size: .86rem; text-align: center; }
+      .spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: sp 0.7s linear infinite; vertical-align: -2px; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="masthead">
+        <h1>WOTS-PQ-Deploy Helper/Quantum Wallet</h1>
+        <p class="lede">Deploy the DBPrecept post-quantum wallet to Polygon from your browser — no terminal, no command prompt. This page creates your first WOTS keys, works out the contract addresses before anything is deployed, and walks you through the three deploys in Remix, in order.</p>
+        <div class="facts">
+          <div class="fact">Network <span>· Polygon (chain 137)</span></div>
+          <div class="fact">Gas <span>· POL</span></div>
+          <div class="fact">Contracts <span>· 3 to deploy</span></div>
+          <div class="fact">Compiler <span>· Solidity 0.8.24</span></div>
+        </div>
+      </header>
+
+      <div class="alert local">
+        <strong>Everything on this page runs in your browser.</strong>
+        Your secret keys are generated on this device and never sent anywhere — this page makes no network calls with them. When you download the key file, that file <em>is</em> the keys to the wallet: back it up offline and never share it, paste it, or screenshot it.
+      </div>
+      <div class="alert warn">
+        <strong>Prototype — not audited.</strong>
+        These contracts have not had a formal audit. Deploy them, test them, scan them — but fund the wallet with only a small test amount until the scans and review are done.
+      </div>
+
+      <nav class="progress" aria-label="Progress">
+        <a href="#step1" id="prog1"><span class="pnum">1</span> Deployer wallet</a>
+        <a href="#step2" id="prog2"><span class="pnum">2</span> Your keys</a>
+        <a href="#step3" id="prog3"><span class="pnum">3</span> Deploy in Remix</a>
+        <a href="#step4" id="prog4"><span class="pnum">4</span> Check &amp; next</a>
+      </nav>
+
+      <!-- STEP 1 -->
+      <section class="step" id="step1">
+        <div class="step-head">
+          <div class="step-num">1</div>
+          <div>
+            <h2>Your deployer wallet</h2>
+            <p>The registry contract needs the wallet's address before the wallet exists. That works because contract addresses are predictable: they come from your deployer address and its transaction count (nonce). Enter both, and this page computes all three addresses up front.</p>
+          </div>
+        </div>
+
+        <div class="btnrow">
+          <button class="btn" id="btnConnect" type="button">Connect MetaMask</button>
+          <span class="small" id="connectMsg" role="status"></span>
+        </div>
+
+        <label class="field">
+          <span>Deployer address</span>
+          <input type="text" id="inDeployer" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+          <span class="field-error" id="errDeployer">That doesn't look like an Ethereum address (0x + 40 hex characters).</span>
+          <span class="hint">Use a dedicated deployer wallet, funded with POL for gas — about 1 POL to be safe. A fresh wallet is best: nothing else can move its nonce.</span>
+        </label>
+
+        <div class="grid2">
+          <label class="field">
+            <span>Current nonce (transaction count)</span>
+            <input type="number" id="inNonce" min="0" step="1" value="0" />
+            <span class="field-error" id="errNonce">Enter a whole number, 0 or higher.</span>
+            <span class="hint">A brand-new wallet is at nonce 0. To check an existing wallet: open its address on <a href="https://polygonscan.com" target="_blank" rel="noopener">PolygonScan</a> — the nonce is its transaction count. Connecting MetaMask above fills this in for you.</span>
+          </label>
+          <label class="field">
+            <span>Issuer address</span>
+            <input type="text" id="inIssuer" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+            <span class="field-error" id="errIssuer">That doesn't look like an Ethereum address.</span>
+            <span class="hint">The only address allowed to issue permits and trigger the kill switch. It follows your deployer address unless you change it.</span>
+          </label>
+        </div>
+
+        <h3 class="sub">Predicted addresses — where each contract will land</h3>
+        <p class="small">Deploy in exactly this order, with no other transactions from the deployer in between, and each contract lands at its predicted address. If you send anything else from the deployer first, come back here and update the nonce.</p>
+
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Deploy 1st · nonce <span id="tagN1">0</span> — WOTSVerifier</div>
+            <div class="vval" id="predVerifier">Enter your deployer address above</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="predVerifier">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Deploy 2nd · nonce <span id="tagN2">1</span> — Permit Registry</div>
+            <div class="vval" id="predRegistry">Enter your deployer address above</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="predRegistry">Copy</button>
+        </div>
+        <div class="vrow hero">
+          <div class="vbody">
+            <div class="vlabel">Deploy 3rd · nonce <span id="tagN3">2</span> — PQ Wallet (predicted)</div>
+            <div class="vval" id="predWallet">Enter your deployer address above</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="predWallet">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Already deployed — do not deploy · EntryPoint v0.7</div>
+            <div class="vval">0x0000000071727De22E5E9d8BAf0edAc6f37da032</div>
+          </div>
+          <button class="copybtn" type="button" data-copytext="0x0000000071727De22E5E9d8BAf0edAc6f37da032">Copy</button>
+        </div>
+        <p class="small">The predicted wallet address is the value the registry needs in Step 3 — the page fills it in there for you.</p>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="step" id="step2">
+        <div class="step-head">
+          <div class="step-num">2</div>
+          <div>
+            <h2>Generate your keys</h2>
+            <p>The wallet signs with WOTS+ one-time keys — hash-based, no ECDSA. This step creates two random secrets on this device: the seed for your first key, and a separate recovery secret. Their hashes go into the wallet when you deploy it. The secrets themselves never go on-chain.</p>
+          </div>
+        </div>
+
+        <div id="keysEmpty">
+          <p>Two keypairs are created: <strong>Key 0</strong>, which the wallet is deployed with, and <strong>Key 1</strong>, the fresh key your first operation rotates to. Each key can sign exactly once — after it signs, the wallet moves on to the next key and the old one can never be used again.</p>
+          <div class="btnrow">
+            <button class="btn primary" id="btnGenerate" type="button">Generate my keys</button>
+          </div>
+          <p class="small">Do this once, somewhere private. Generating again throws the old keys away — if you have already deployed with them, that wallet's first key is gone with them.</p>
+        </div>
+
+        <div id="keysDone" class="hidden">
+          <div class="matchline">
+            <span class="chip ok" id="selfCheckChip">Self-check: running…</span>
+            <span class="small">The page signs a test hash with Key 0 and verifies it using the exact math <span class="mono">WOTSVerifier.sol</span> runs on-chain (67 chains, w = 16, Keccak-256). It must pass before you deploy.</span>
+          </div>
+
+          <h3 class="sub">Public hashes — these go into the deployment</h3>
+          <div class="vrow hero">
+            <div class="vbody">
+              <div class="vlabel">Initial WOTS public-key hash · Key 0</div>
+              <div class="vval break" id="outPkHash0">—</div>
+            </div>
+            <button class="copybtn" type="button" data-copy="outPkHash0">Copy</button>
+          </div>
+          <div class="vrow hero">
+            <div class="vbody">
+              <div class="vlabel">Recovery key hash · keccak256(recovery secret)</div>
+              <div class="vval break" id="outRecoveryHash">—</div>
+            </div>
+            <button class="copybtn" type="button" data-copy="outRecoveryHash">Copy</button>
+          </div>
+
+          <h3 class="sub">Your one-time keys</h3>
+          <div id="keyList"></div>
+          <div class="btnrow">
+            <button class="btn" id="btnMoreKeys" type="button">Generate another one-time key</button>
+          </div>
+          <p class="small">Use the keys in order, one signature each. Key 1's hash is the “next key hash” your first operation must present. Generate more keys any time before you need them — and download the updated file every time you do.</p>
+
+          <hr class="divider" />
+          <h3 class="sub">Secrets — handle like cash</h3>
+          <div class="alert danger">
+            <strong>The downloaded file is the keys to the wallet.</strong>
+            Anyone holding it can sign as your wallet. Store it offline (encrypted USB, paper in a safe). Never commit it to GitHub, never send it to anyone, never paste it into a website — including this one; it never asks you to.
+          </div>
+          <div class="secretbox">
+            <div class="vlabel" style="font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);">Key 0 seed</div>
+            <div class="vval break" id="secretSeed" data-secret="">••••••••••••••••••••••••••••••••</div>
+          </div>
+          <div class="secretbox">
+            <div class="vlabel" style="font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);">Recovery secret</div>
+            <div class="vval break" id="secretRecovery" data-secret="">••••••••••••••••••••••••••••••••</div>
+          </div>
+          <div class="btnrow">
+            <button class="btn" id="btnReveal" type="button">Reveal secrets</button>
+            <button class="btn primary" id="btnDownload" type="button">Download key file (wots-key-0.json)</button>
+          </div>
+          <p class="small" id="downloadNote">The file matches the format the project's own key generator writes: seed, all 67 secret nodes for each key, public-key hashes, and the recovery secret — plus your predicted addresses, so everything for this deployment is in one place.</p>
+          <div class="btnrow">
+            <button class="btn hidden" id="btnRegenArm" type="button">Throw these keys away and start over</button>
+            <span id="regenConfirm" class="hidden">
+              <button class="btn" id="btnRegenYes" type="button" style="background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger-ink);">Yes — discard these keys</button>
+              <button class="btn" id="btnRegenNo" type="button">Keep them</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section class="step" id="step3">
+        <div class="step-head">
+          <div class="step-num">3</div>
+          <div>
+            <h2>Deploy in Remix</h2>
+            <p>Remix is a full contract studio that runs in the browser and deploys through MetaMask. Three contracts, deployed one at a time, in this order: verifier, registry, wallet.</p>
+          </div>
+        </div>
+
+        <div class="btnrow">
+          <a class="btn primary" href="https://remix.ethereum.org" target="_blank" rel="noopener">Open Remix</a>
+          <a class="btn" href="https://github.com/web3from2distribution-source/wots-post-quantum-evm-wallet" target="_blank" rel="noopener">Open the code repo</a>
+        </div>
+
+        <h3 class="sub">3.1 &nbsp;Set up Remix</h3>
+        <ol class="steplist">
+          <li>In MetaMask, switch the network to <strong>Polygon</strong> and select your deployer wallet. Make sure it holds POL for gas.</li>
+          <li>In Remix, open the <strong>File explorer</strong> and bring in the three files from the repo's <span class="mono">src/</span> folder — use the GitHub import in the file explorer, or open each file on GitHub, copy it, and paste it into a new Remix file with the same name: <span class="mono">WOTSVerifier.sol</span>, <span class="mono">DBPreceptPermitRegistry.sol</span>, <span class="mono">DBPreceptPQWallet.sol</span>.</li>
+          <li>Open the <strong>Solidity compiler</strong> tab, set the compiler version to <strong>0.8.24</strong>, and compile each file. (The wallet's OpenZeppelin imports are fetched by Remix automatically.)</li>
+          <li>Open the <strong>Deploy &amp; run transactions</strong> tab and set Environment to <strong>Injected Provider – MetaMask</strong>. Confirm it shows your deployer address and Polygon.</li>
+        </ol>
+
+        <div class="alert warn">
+          <strong>Order and nonce discipline.</strong>
+          Deploy the three contracts back to back and send nothing else from the deployer in between. Every extra transaction moves the nonce and the predicted addresses stop matching — the checks after each deploy below will catch it, and the fix is to update the nonce in Step 1 and start the sequence again.
+        </div>
+
+        <h3 class="sub">3.2 &nbsp;Deploy WOTSVerifier — no arguments</h3>
+        <p>Select <span class="mono">WOTSVerifier</span> in the contract dropdown and click <strong>Deploy</strong>. Confirm in MetaMask. Then paste the address Remix shows under “Deployed Contracts”:</p>
+        <label class="field">
+          <span>Deployed WOTSVerifier address</span>
+          <input type="text" id="inActualVerifier" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="matchline"><span class="chip wait" id="chipVerifier">Waiting for the address</span></div>
+
+        <h3 class="sub">3.3 &nbsp;Deploy DBPreceptPermitRegistry — two arguments</h3>
+        <p>Select <span class="mono">DBPreceptPermitRegistry</span>. Remix shows two constructor fields — enter these values, in this order:</p>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 1 · initialIssuer</div>
+            <div class="vval" id="argIssuer">Set the issuer in Step 1</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argIssuer">Copy</button>
+        </div>
+        <div class="vrow hero">
+          <div class="vbody">
+            <div class="vlabel">Argument 2 · walletAddress — the predicted wallet</div>
+            <div class="vval" id="argWallet">Set the deployer in Step 1</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argWallet">Copy</button>
+        </div>
+        <p>Click <strong>Deploy</strong>, confirm in MetaMask, then paste the deployed registry address:</p>
+        <label class="field">
+          <span>Deployed Permit Registry address</span>
+          <input type="text" id="inActualRegistry" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="matchline"><span class="chip wait" id="chipRegistry">Waiting for the address</span></div>
+
+        <h3 class="sub">3.4 &nbsp;Deploy DBPreceptPQWallet — five arguments</h3>
+        <p>Select <span class="mono">DBPreceptPQWallet</span> and enter the five constructor values in this order:</p>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 1 · entryPointAddress (already on Polygon)</div>
+            <div class="vval">0x0000000071727De22E5E9d8BAf0edAc6f37da032</div>
+          </div>
+          <button class="copybtn" type="button" data-copytext="0x0000000071727De22E5E9d8BAf0edAc6f37da032">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 2 · wotsVerifierAddress</div>
+            <div class="vval" id="argVerifier">Deploy the verifier first (3.2)</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argVerifier">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 3 · permitRegistryAddress</div>
+            <div class="vval" id="argRegistry">Deploy the registry first (3.3)</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argRegistry">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 4 · initialWotsPkHash</div>
+            <div class="vval break" id="argPkHash">Generate your keys in Step 2</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argPkHash">Copy</button>
+        </div>
+        <div class="vrow">
+          <div class="vbody">
+            <div class="vlabel">Argument 5 · initialRecoveryKeyHash</div>
+            <div class="vval break" id="argRecoveryHash">Generate your keys in Step 2</div>
+          </div>
+          <button class="copybtn" type="button" data-copy="argRecoveryHash">Copy</button>
+        </div>
+        <p>Click <strong>Deploy</strong>, confirm in MetaMask, then paste the deployed wallet address:</p>
+        <label class="field">
+          <span>Deployed PQ Wallet address</span>
+          <input type="text" id="inActualWallet" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="matchline"><span class="chip wait" id="chipWallet">Waiting for the address</span></div>
+        <div class="alert danger hidden" id="walletMismatchAlert">
+          <strong>Stop — the wallet did not land at the predicted address.</strong>
+          That means the registry is pointing at an address that isn't your wallet, and spends will not work. Do not fund it. The usual cause is an extra transaction from the deployer between deploys. Update the nonce in Step 1 and run the three deploys again as one clean sequence.
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section class="step" id="step4">
+        <div class="step-head">
+          <div class="step-num">4</div>
+          <div>
+            <h2>Check it worked</h2>
+            <p>Run through these on PolygonScan before the wallet holds anything beyond a test amount.</p>
+          </div>
+        </div>
+        <ul class="checks">
+          <li><span class="box">✓</span><span>All three “matches prediction” checks in Step 3 are green.</span></li>
+          <li><span class="box">✓</span><span>On the wallet's PolygonScan page, read <span class="mono">currentWotsPkHash()</span> — it equals your Key 0 hash from Step 2 — and <span class="mono">wotsIndex()</span> reads <span class="mono">0</span>.</span></li>
+          <li><span class="box">✓</span><span><span class="mono">entryPoint()</span> reads <span class="mono break">0x0000000071727De22E5E9d8BAf0edAc6f37da032</span> and <span class="mono">permitRegistry()</span> reads your registry address.</span></li>
+          <li><span class="box">✓</span><span>On the registry's page, <span class="mono">wallet()</span> reads your wallet address, <span class="mono">issuer()</span> reads your issuer address, and <span class="mono">paused()</span> reads <span class="mono">false</span>.</span></li>
+          <li><span class="box">✓</span><span>Verify the source of all three contracts on PolygonScan (Contract tab → Verify and Publish, compiler 0.8.24) so anyone can read exactly what was deployed.</span></li>
+          <li><span class="box">✓</span><span>Fund the wallet with a small test amount only — around 0.1 POL — and run one small permitted spend end to end before anything larger.</span></li>
+          <li><span class="box">✓</span><span>Then the scans: run Slither over the three contracts and get an independent review before the wallet holds real funds.</span></li>
+        </ul>
+
+        <h3 class="sub">Deployment summary — public values only</h3>
+        <p class="small">Everything you need to record the deployment. No secrets are in this block — your secrets live only in the downloaded key file.</p>
+        <pre class="summary" id="summaryBlock">Fill in Steps 1–3 and this summary builds itself.</pre>
+        <div class="btnrow">
+          <button class="btn" id="btnCopySummary" type="button">Copy summary</button>
+          <a class="btn" id="linkScanWallet" href="https://polygonscan.com" target="_blank" rel="noopener">View wallet on PolygonScan</a>
+        </div>
+      </section>
+
+      <footer>
+        DBPrecept post-quantum wallet · WOTS+ (Keccak-256) · ERC-4337 EntryPoint v0.7 · Polygon 137.<br />
+        Key generation on this page mirrors <span class="mono">script/GenerateKeys.s.sol</span> and address prediction mirrors <span class="mono">script/Deploy.s.sol</span> from the project repo.
+      </footer>
+    </div>
+    <script>
+    "use strict";
+    /* ============================================================
+       Keccak-256 (original Keccak padding, rate 136 bytes) — BigInt lanes.
+       Verified against reference vectors, incl. multi-block inputs.
+       ============================================================ */
+    var MASK64 = (1n << 64n) - 1n;
+    var RC = [
+      0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+      0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+      0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+      0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+      0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+      0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n
+    ];
+    var RHO = [
+      [0, 36, 3, 41, 18],
+      [1, 44, 10, 45, 2],
+      [62, 6, 43, 15, 61],
+      [28, 55, 25, 21, 56],
+      [27, 20, 39, 8, 14]
+    ];
+    function rotl(x, n) {
+      if (n === 0) return x;
+      var b = BigInt(n);
+      return ((x << b) | (x >> (64n - b))) & MASK64;
+    }
+    function keccakF(state) {
+      var C = new Array(5), D = new Array(5), B = new Array(25);
+      for (var round = 0; round < 24; round++) {
+        for (var x = 0; x < 5; x++) C[x] = state[x] ^ state[x + 5] ^ state[x + 10] ^ state[x + 15] ^ state[x + 20];
+        for (x = 0; x < 5; x++) D[x] = C[(x + 4) % 5] ^ rotl(C[(x + 1) % 5], 1);
+        for (x = 0; x < 5; x++) for (var y = 0; y < 5; y++) state[x + 5 * y] ^= D[x];
+        for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(state[x + 5 * y], RHO[x][y]);
+        for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) state[x + 5 * y] = B[x + 5 * y] ^ ((~B[(x + 1) % 5 + 5 * y] & MASK64) & B[(x + 2) % 5 + 5 * y]);
+        state[0] ^= RC[round];
+      }
+    }
+    function keccak256(bytes) {
+      var RATE = 136;
+      var state = new Array(25).fill(0n);
+      var padded = Array.from(bytes);
+      var q = RATE - (padded.length % RATE);
+      if (q === 1) {
+        padded.push(0x81);
+      } else {
+        padded.push(0x01);
+        for (var i = 0; i < q - 2; i++) padded.push(0x00);
+        padded.push(0x80);
+      }
+      for (var off = 0; off < padded.length; off += RATE) {
+        for (var l = 0; l < RATE / 8; l++) {
+          var lane = 0n;
+          for (var j = 7; j >= 0; j--) lane = (lane << 8n) | BigInt(padded[off + l * 8 + j]);
+          state[l] ^= lane;
+        }
+        keccakF(state);
+      }
+      var out = new Uint8Array(32);
+      for (var k = 0; k < 4; k++) {
+        var ln = state[k];
+        for (var m = 0; m < 8; m++) { out[k * 8 + m] = Number(ln & 0xffn); ln >>= 8n; }
+      }
+      return out;
+    }
+    /* ---------- byte helpers ---------- */
+    function bytesToHex(b) { return Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
+    function hexToBytes(h) {
+      h = h.replace(/^0x/, "");
+      var out = new Uint8Array(h.length / 2);
+      for (var i = 0; i < out.length; i++) out[i] = parseInt(h.substr(i * 2, 2), 16);
+      return out;
+    }
+    function concatBytes() {
+      var arrs = Array.prototype.slice.call(arguments);
+      var len = 0; arrs.forEach(function (a) { len += a.length; });
+      var out = new Uint8Array(len), o = 0;
+      arrs.forEach(function (a) { out.set(a, o); o += a.length; });
+      return out;
+    }
+    function uint256Bytes(n) {
+      var out = new Uint8Array(32), v = BigInt(n);
+      for (var i = 31; i >= 0; i--) { out[i] = Number(v & 0xffn); v >>= 8n; }
+      return out;
+    }
+    function toChecksumAddress(addr) {
+      var a = addr.replace(/^0x/, "").toLowerCase();
+      var hash = bytesToHex(keccak256(new TextEncoder().encode(a)));
+      var out = "0x";
+      for (var i = 0; i < 40; i++) out += parseInt(hash[i], 16) >= 8 ? a[i].toUpperCase() : a[i];
+      return out;
+    }
+    /* ---------- WOTS+ — mirrors script/GenerateKeys.s.sol & src/WOTSVerifier.sol ---------- */
+    var NUM_CHAINS = 67, MAX_STEP = 15;
+    function wotsKeypairFromSeed(seed) {
+      var sk = [], pkTips = [];
+      for (var i = 0; i < NUM_CHAINS; i++) {
+        var cur = keccak256(concatBytes(seed, uint256Bytes(i)));
+        sk.push(cur);
+        var tip = cur;
+        for (var s = 0; s < MAX_STEP; s++) tip = keccak256(tip);
+        pkTips.push(tip);
+      }
+      return { sk: sk, pkHash: keccak256(concatBytes.apply(null, pkTips)) };
+    }
+    function wotsSteps(msgHash) {
+      var steps = new Array(NUM_CHAINS), checksum = 0;
+      var msgBig = BigInt("0x" + bytesToHex(msgHash));
+      for (var i = 0; i < 64; i++) {
+        var digit = Number((msgBig >> BigInt(252 - i * 4)) & 0xfn);
+        checksum += MAX_STEP - digit;
+        steps[i] = digit;
+      }
+      for (var j = 0; j < 3; j++) steps[64 + j] = (checksum >> (8 - j * 4)) & 0xf;
+      return { steps: steps, checksum: checksum };
+    }
+    function wotsSign(sk, msgHash) {
+      var steps = wotsSteps(msgHash).steps;
+      return sk.map(function (node, k) {
+        var cur = node;
+        for (var s = 0; s < steps[k]; s++) cur = keccak256(cur);
+        return cur;
+      });
+    }
+    function wotsVerify(msgHash, sigChains, expectedPkHash) {
+      var info = wotsSteps(msgHash), stepsRem = new Array(NUM_CHAINS);
+      for (var i = 0; i < 64; i++) stepsRem[i] = MAX_STEP - info.steps[i];
+      for (var j = 0; j < 3; j++) stepsRem[64 + j] = MAX_STEP - info.steps[64 + j];
+      var tips = sigChains.map(function (node, k) {
+        var cur = node;
+        for (var s = 0; s < stepsRem[k]; s++) cur = keccak256(cur);
+        return cur;
+      });
+      return bytesToHex(keccak256(concatBytes.apply(null, tips))) === bytesToHex(expectedPkHash);
+    }
+    /* ---------- RLP + CREATE address prediction — mirrors Deploy.s.sol ---------- */
+    function rlpEncodeBytes(b) {
+      if (b.length === 1 && b[0] < 0x80) return b;
+      if (b.length < 56) return concatBytes(Uint8Array.of(0x80 + b.length), b);
+      var lenBytes = [], l = b.length;
+      while (l > 0) { lenBytes.unshift(l & 0xff); l >>= 8; }
+      return concatBytes(Uint8Array.of.apply(null, [0xb7 + lenBytes.length].concat(lenBytes)), b);
+    }
+    function nonceToBytes(n) {
+      if (n === 0) return new Uint8Array(0);
+      var bytes = [], v = n;
+      while (v > 0) { bytes.unshift(v & 0xff); v = Math.floor(v / 256); }
+      return Uint8Array.from(bytes);
+    }
+    function createAddress(senderHex, nonce) {
+      var sender = hexToBytes(senderHex);
+      var payload = concatBytes(rlpEncodeBytes(sender), rlpEncodeBytes(nonceToBytes(nonce)));
+      var list;
+      if (payload.length < 56) {
+        list = concatBytes(Uint8Array.of(0xc0 + payload.length), payload);
+      } else {
+        var lb = [], l2 = payload.length;
+        while (l2 > 0) { lb.unshift(l2 & 0xff); l2 >>= 8; }
+        list = concatBytes(Uint8Array.of.apply(null, [0xf7 + lb.length].concat(lb)), payload);
+      }
+      return keccak256(list).slice(12);
+    }
+
+    /* ============================================================
+       Page state + UI
+       ============================================================ */
+    var ENTRY_POINT = "0x0000000071727De22E5E9d8BAf0edAc6f37da032";
+    var state = {
+      predicted: { verifier: null, registry: null, wallet: null },
+      keys: [],            /* {index, seed, sk, pkHash} */
+      recoverySecret: null,
+      recoveryKeyHash: null,
+      selfCheckOk: false,
+      issuerTouched: false,
+      downloaded: false
+    };
+    function $(id) { return document.getElementById(id); }
+    function isAddress(v) { return /^0x[0-9a-fA-F]{40}$/.test((v || "").trim()); }
+    function normAddr(v) { return (v || "").trim().toLowerCase(); }
+    function randomBytes32() {
+      var b = new Uint8Array(32);
+      crypto.getRandomValues(b);
+      return b;
+    }
+    function randomNonZeroDistinct(exclude) {
+      while (true) {
+        var b = randomBytes32();
+        if (b.every(function (x) { return x === 0; })) continue;
+        if (exclude && bytesToHex(b) === bytesToHex(exclude)) continue;
+        return b;
+      }
+    }
+
+    /* ---------- copy buttons ---------- */
+    function flashCopied(btn, text) {
+      var old = btn.textContent;
+      btn.textContent = text;
+      btn.classList.add("copied");
+      setTimeout(function () { btn.textContent = old; btn.classList.remove("copied"); }, 1300);
+    }
+    function copyText(text, btn) {
+      function done() { if (btn) flashCopied(btn, "Copied"); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+      } else { fallback(); }
+      function fallback() {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); done(); } catch (e) { if (btn) flashCopied(btn, "Copy failed"); }
+        document.body.removeChild(ta);
+      }
+    }
+    document.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var el = $(btn.getAttribute("data-copy"));
+        var text = el ? el.textContent.trim() : "";
+        if (!/^0x[0-9a-fA-F]+$/.test(text)) { flashCopied(btn, "Not ready yet"); return; }
+        copyText(text, btn);
+      });
+    });
+    document.querySelectorAll("[data-copytext]").forEach(function (btn) {
+      btn.addEventListener("click", function () { copyText(btn.getAttribute("data-copytext"), btn); });
+    });
+
+    /* ---------- Step 1: predictions ---------- */
+    function refreshPredictions() {
+      var deployer = $("inDeployer").value.trim();
+      var nonceRaw = $("inNonce").value;
+      var nonce = Number(nonceRaw);
+      var deployerOk = isAddress(deployer);
+      var nonceOk = nonceRaw !== "" && Number.isInteger(nonce) && nonce >= 0 && nonce <= 100000000;
+
+      $("errDeployer").classList.toggle("show", deployer.length > 0 && !deployerOk);
+      $("inDeployer").classList.toggle("invalid", deployer.length > 0 && !deployerOk);
+      $("errNonce").classList.toggle("show", !nonceOk);
+      $("inNonce").classList.toggle("invalid", !nonceOk);
+
+      if (!state.issuerTouched && deployerOk) $("inIssuer").value = toChecksumAddress(deployer);
+      var issuer = $("inIssuer").value.trim();
+      var issuerOk = isAddress(issuer);
+      $("errIssuer").classList.toggle("show", issuer.length > 0 && !issuerOk);
+      $("inIssuer").classList.toggle("invalid", issuer.length > 0 && !issuerOk);
+
+      if (deployerOk && nonceOk) {
+        state.predicted.verifier = toChecksumAddress(bytesToHex(createAddress(deployer, nonce)));
+        state.predicted.registry = toChecksumAddress(bytesToHex(createAddress(deployer, nonce + 1)));
+        state.predicted.wallet = toChecksumAddress(bytesToHex(createAddress(deployer, nonce + 2)));
+        $("predVerifier").textContent = state.predicted.verifier;
+        $("predRegistry").textContent = state.predicted.registry;
+        $("predWallet").textContent = state.predicted.wallet;
+        $("tagN1").textContent = nonce;
+        $("tagN2").textContent = nonce + 1;
+        $("tagN3").textContent = nonce + 2;
+      } else {
+        state.predicted = { verifier: null, registry: null, wallet: null };
+        var ph = deployer.length === 0 ? "Enter your deployer address above" : "Fix the deployer address / nonce above";
+        $("predVerifier").textContent = ph;
+        $("predRegistry").textContent = ph;
+        $("predWallet").textContent = ph;
+      }
+      $("argWallet").textContent = state.predicted.wallet || "Set the deployer in Step 1";
+      $("argIssuer").textContent = issuerOk ? toChecksumAddress(issuer) : "Set the issuer in Step 1";
+      $("prog1").classList.toggle("done", deployerOk && nonceOk);
+      refreshArgs();
+      refreshMatches();
+      refreshSummary();
+    }
+    ["inDeployer", "inNonce", "inIssuer"].forEach(function (id) {
+      $(id).addEventListener("input", function () {
+        if (id === "inIssuer") state.issuerTouched = true;
+        refreshPredictions();
+      });
+    });
+
+    /* ---------- Step 3 args that depend on actual deploys ---------- */
+    function bestAddress(actualId, predicted) {
+      var v = $(actualId).value.trim();
+      if (isAddress(v)) return toChecksumAddress(v);
+      return predicted;
+    }
+    function refreshArgs() {
+      var v = bestAddress("inActualVerifier", state.predicted.verifier);
+      var r = bestAddress("inActualRegistry", state.predicted.registry);
+      $("argVerifier").textContent = v || "Deploy the verifier first (3.2)";
+      $("argRegistry").textContent = r || "Deploy the registry first (3.3)";
+      if (state.keys.length > 0) {
+        $("argPkHash").textContent = "0x" + bytesToHex(state.keys[0].pkHash);
+        $("argRecoveryHash").textContent = "0x" + bytesToHex(state.recoveryKeyHash);
+      }
+    }
+
+    /* ---------- Step 3: match checks ---------- */
+    function checkMatch(inputId, chipId, predicted, label) {
+      var chip = $(chipId);
+      var v = $(inputId).value.trim();
+      if (!v) {
+        chip.className = "chip wait";
+        chip.textContent = "Waiting for the address";
+        return false;
+      }
+      if (!isAddress(v)) {
+        chip.className = "chip bad";
+        chip.textContent = "Not a valid address";
+        return false;
+      }
+      if (!predicted) {
+        chip.className = "chip wait";
+        chip.textContent = "Enter the deployer in Step 1 to check this";
+        return false;
+      }
+      if (normAddr(v) === normAddr(predicted)) {
+        chip.className = "chip ok";
+        chip.textContent = "✓ Matches prediction";
+        return true;
+      }
+      chip.className = "chip bad";
+      chip.textContent = "✗ Does not match — predicted " + predicted;
+      return false;
+    }
+    function refreshMatches() {
+      var okV = checkMatch("inActualVerifier", "chipVerifier", state.predicted.verifier);
+      var okR = checkMatch("inActualRegistry", "chipRegistry", state.predicted.registry);
+      var okW = checkMatch("inActualWallet", "chipWallet", state.predicted.wallet);
+      var walletVal = $("inActualWallet").value.trim();
+      $("walletMismatchAlert").classList.toggle("hidden", !(isAddress(walletVal) && state.predicted.wallet && normAddr(walletVal) !== normAddr(state.predicted.wallet)));
+      $("prog3").classList.toggle("done", okV && okR && okW);
+      var scanTarget = isAddress(walletVal) ? walletVal : state.predicted.wallet;
+      if (scanTarget) $("linkScanWallet").href = "https://polygonscan.com/address/" + scanTarget;
+      refreshSummary();
+    }
+    ["inActualVerifier", "inActualRegistry", "inActualWallet"].forEach(function (id) {
+      $(id).addEventListener("input", function () { refreshArgs(); refreshMatches(); });
+    });
+
+    /* ---------- Summary ---------- */
+    function refreshSummary() {
+      var lines = [];
+      function line(label, val) { lines.push(label.padEnd(22, " ") + (val || "—")); }
+      var deployer = $("inDeployer").value.trim();
+      var issuer = $("inIssuer").value.trim();
+      var nonce = $("inNonce").value;
+      line("Network", "Polygon (chain 137)");
+      line("Deployer", isAddress(deployer) ? toChecksumAddress(deployer) : null);
+      line("Start nonce", nonce === "" ? null : nonce);
+      line("Issuer", isAddress(issuer) ? toChecksumAddress(issuer) : null);
+      line("EntryPoint v0.7", ENTRY_POINT);
+      line("WOTSVerifier", $("inActualVerifier").value.trim() && isAddress($("inActualVerifier").value.trim()) ? toChecksumAddress($("inActualVerifier").value.trim()) : state.predicted.verifier);
+      line("PermitRegistry", $("inActualRegistry").value.trim() && isAddress($("inActualRegistry").value.trim()) ? toChecksumAddress($("inActualRegistry").value.trim()) : state.predicted.registry);
+      line("PQWallet", $("inActualWallet").value.trim() && isAddress($("inActualWallet").value.trim()) ? toChecksumAddress($("inActualWallet").value.trim()) : state.predicted.wallet);
+      line("Initial WOTS pk hash", state.keys.length ? "0x" + bytesToHex(state.keys[0].pkHash) : null);
+      line("Recovery key hash", state.recoveryKeyHash ? "0x" + bytesToHex(state.recoveryKeyHash) : null);
+      line("Next key (Key 1) hash", state.keys.length > 1 ? "0x" + bytesToHex(state.keys[1].pkHash) : null);
+      $("summaryBlock").textContent = lines.join("\n");
+    }
+    $("btnCopySummary").addEventListener("click", function () {
+      copyText($("summaryBlock").textContent, $("btnCopySummary"));
+    });
+
+    /* ---------- MetaMask connect (optional convenience) ---------- */
+    $("btnConnect").addEventListener("click", function () {
+      var msg = $("connectMsg");
+      if (!window.ethereum) {
+        msg.textContent = "No wallet extension found in this browser view — enter your address and nonce by hand below; that works just as well.";
+        return;
+      }
+      msg.textContent = "Connecting…";
+      window.ethereum.request({ method: "eth_requestAccounts" }).then(function (accounts) {
+        if (!accounts || !accounts.length) throw new Error("no account");
+        var addr = accounts[0];
+        $("inDeployer").value = toChecksumAddress(addr);
+        return window.ethereum.request({ method: "eth_getTransactionCount", params: [addr, "latest"] }).then(function (countHex) {
+          $("inNonce").value = parseInt(countHex, 16);
+          return window.ethereum.request({ method: "eth_chainId" });
+        }).then(function (chainId) {
+          refreshPredictions();
+          msg.textContent = parseInt(chainId, 16) === 137
+            ? "Connected on Polygon — address and nonce filled in."
+            : "Connected, but MetaMask is not on Polygon. Switch the network to Polygon, then check the nonce again.";
+        });
+      }).catch(function () {
+        msg.textContent = "MetaMask connection didn't complete — enter your address and nonce by hand below.";
+      });
+    });
+
+    /* ---------- Step 2: key generation ---------- */
+    function keyRoleNote(i) {
+      if (i === 0) return "Deployed into the wallet — signs your first operation";
+      if (i === 1) return "Next key — its hash is presented by your first operation";
+      return "Future next key — use in order, after the keys above";
+    }
+    function renderKeys() {
+      var list = $("keyList");
+      list.innerHTML = "";
+      state.keys.forEach(function (k) {
+        var div = document.createElement("div");
+        div.className = "keyitem";
+        var head = document.createElement("div");
+        head.className = "khead";
+        var title = document.createElement("strong");
+        title.textContent = "Key " + k.index;
+        var chip = document.createElement("span");
+        chip.className = "chip wait";
+        chip.textContent = "Unused · signs exactly once";
+        head.appendChild(title);
+        head.appendChild(chip);
+        div.appendChild(head);
+        var note = document.createElement("p");
+        note.className = "small";
+        note.style.margin = "4px 0 0";
+        note.textContent = keyRoleNote(k.index);
+        div.appendChild(note);
+        var row = document.createElement("div");
+        row.className = "vrow";
+        var body = document.createElement("div");
+        body.className = "vbody";
+        var lab = document.createElement("div");
+        lab.className = "vlabel";
+        lab.textContent = "Public-key hash";
+        var val = document.createElement("div");
+        val.className = "vval break";
+        val.id = "pkHash_" + k.index;
+        val.textContent = "0x" + bytesToHex(k.pkHash);
+        body.appendChild(lab);
+        body.appendChild(val);
+        row.appendChild(body);
+        var btn = document.createElement("button");
+        btn.className = "copybtn";
+        btn.type = "button";
+        btn.textContent = "Copy";
+        btn.addEventListener("click", function () { copyText(val.textContent, btn); });
+        row.appendChild(btn);
+        div.appendChild(row);
+        list.appendChild(div);
+      });
+    }
+    function runSelfCheck() {
+      var testHash = keccak256(new TextEncoder().encode("DBPRECEPT-DEPLOY-HELPER-SELF-CHECK"));
+      var ok0 = wotsVerify(testHash, wotsSign(state.keys[0].sk, testHash), state.keys[0].pkHash);
+      var ok1 = state.keys.length > 1 ? wotsVerify(testHash, wotsSign(state.keys[1].sk, testHash), state.keys[1].pkHash) : true;
+      var tampered = keccak256(new TextEncoder().encode("TAMPERED"));
+      var rejectsBad = !wotsVerify(tampered, wotsSign(state.keys[0].sk, testHash), state.keys[0].pkHash);
+      state.selfCheckOk = ok0 && ok1 && rejectsBad;
+      var chip = $("selfCheckChip");
+      if (state.selfCheckOk) {
+        chip.className = "chip ok";
+        chip.textContent = "✓ Self-check passed — keys sign & verify with the on-chain math";
+      } else {
+        chip.className = "chip bad";
+        chip.textContent = "✗ Self-check FAILED — do not deploy. Reload the page and generate again.";
+      }
+      $("prog2").classList.toggle("done", state.selfCheckOk);
+    }
+    $("btnGenerate").addEventListener("click", function () {
+      var btn = $("btnGenerate");
+      btn.disabled = true;
+      btn.innerHTML = "<span class='spin'></span> Generating — hashing 67 chains per key…";
+      setTimeout(function () {
+        var seed0 = randomNonZeroDistinct(null);
+        var recovery = randomNonZeroDistinct(seed0);
+        var kp0 = wotsKeypairFromSeed(seed0);
+        state.keys = [{ index: 0, seed: seed0, sk: kp0.sk, pkHash: kp0.pkHash }];
+        state.recoverySecret = recovery;
+        state.recoveryKeyHash = keccak256(recovery);
+        setTimeout(function () {
+          var seed1 = randomNonZeroDistinct(seed0);
+          var kp1 = wotsKeypairFromSeed(seed1);
+          state.keys.push({ index: 1, seed: seed1, sk: kp1.sk, pkHash: kp1.pkHash });
+
+          $("outPkHash0").textContent = "0x" + bytesToHex(state.keys[0].pkHash);
+          $("outRecoveryHash").textContent = "0x" + bytesToHex(state.recoveryKeyHash);
+          $("secretSeed").dataset.secret = "0x" + bytesToHex(seed0);
+          $("secretRecovery").dataset.secret = "0x" + bytesToHex(recovery);
+          renderKeys();
+          runSelfCheck();
+          $("keysEmpty").classList.add("hidden");
+          $("keysDone").classList.remove("hidden");
+          $("btnRegenArm").classList.remove("hidden");
+          refreshArgs();
+          refreshSummary();
+          btn.disabled = false;
+          btn.textContent = "Generate my keys";
+        }, 30);
+      }, 30);
+    });
+    $("btnMoreKeys").addEventListener("click", function () {
+      var btn = $("btnMoreKeys");
+      btn.disabled = true;
+      btn.innerHTML = "<span class='spin'></span> Generating…";
+      setTimeout(function () {
+        var idx = state.keys.length;
+        var seed = randomNonZeroDistinct(state.keys[0].seed);
+        var kp = wotsKeypairFromSeed(seed);
+        state.keys.push({ index: idx, seed: seed, sk: kp.sk, pkHash: kp.pkHash });
+        state.downloaded = false;
+        $("downloadNote").innerHTML = "<strong>Key " + idx + " was added after your last download.</strong> Download the key file again so the new key is in it — a key that isn't in your backup can't be recovered.";
+        renderKeys();
+        refreshSummary();
+        btn.disabled = false;
+        btn.textContent = "Generate another one-time key";
+      }, 30);
+    });
+
+    /* ---------- reveal / download / regenerate ---------- */
+    var revealed = false;
+    $("btnReveal").addEventListener("click", function () {
+      revealed = !revealed;
+      ["secretSeed", "secretRecovery"].forEach(function (id) {
+        var el = $(id);
+        el.textContent = revealed ? el.dataset.secret : "••••••••••••••••••••••••••••••••";
+      });
+      $("btnReveal").textContent = revealed ? "Hide secrets" : "Reveal secrets";
+    });
+    function keyJson(k) {
+      var o = { seed: "0x" + bytesToHex(k.seed) };
+      k.sk.forEach(function (node, i) { o["sk" + i] = "0x" + bytesToHex(node); });
+      o.pkHash = "0x" + bytesToHex(k.pkHash);
+      return o;
+    }
+    $("btnDownload").addEventListener("click", function () {
+      var k0 = keyJson(state.keys[0]);
+      var file = { warning: "SECRET KEY MATERIAL - NEVER COMMIT, NEVER SHARE, BACK UP OFFLINE" };
+      Object.keys(k0).forEach(function (key) { file[key] = k0[key]; });
+      file.recoverySecret = "0x" + bytesToHex(state.recoverySecret);
+      file.recoveryKeyHash = "0x" + bytesToHex(state.recoveryKeyHash);
+      file.nextKeys = state.keys.slice(1).map(function (k) {
+        var o = keyJson(k);
+        o.keyIndex = k.index;
+        return o;
+      });
+      var deployer = $("inDeployer").value.trim();
+      var issuer = $("inIssuer").value.trim();
+      file.deployment = {
+        chain: "Polygon (137)",
+        deployer: isAddress(deployer) ? toChecksumAddress(deployer) : null,
+        startNonce: $("inNonce").value === "" ? null : Number($("inNonce").value),
+        issuer: isAddress(issuer) ? toChecksumAddress(issuer) : null,
+        entryPoint: ENTRY_POINT,
+        predictedVerifier: state.predicted.verifier,
+        predictedRegistry: state.predicted.registry,
+        predictedWallet: state.predicted.wallet
+      };
+      var blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "wots-key-0.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      state.downloaded = true;
+      $("downloadNote").textContent = "Downloaded. Move the file somewhere offline and safe, and delete any copy left in your Downloads folder once it's backed up.";
+    });
+    $("btnRegenArm").addEventListener("click", function () {
+      $("btnRegenArm").classList.add("hidden");
+      $("regenConfirm").classList.remove("hidden");
+    });
+    $("btnRegenNo").addEventListener("click", function () {
+      $("regenConfirm").classList.add("hidden");
+      $("btnRegenArm").classList.remove("hidden");
+    });
+    $("btnRegenYes").addEventListener("click", function () {
+      state.keys = [];
+      state.recoverySecret = null;
+      state.recoveryKeyHash = null;
+      state.selfCheckOk = false;
+      state.downloaded = false;
+      revealed = false;
+      $("secretSeed").dataset.secret = "";
+      $("secretRecovery").dataset.secret = "";
+      $("secretSeed").textContent = "••••••••••••••••••••••••••••••••";
+      $("secretRecovery").textContent = "••••••••••••••••••••••••••••••••";
+      $("btnReveal").textContent = "Reveal secrets";
+      $("keyList").innerHTML = "";
+      $("keysDone").classList.add("hidden");
+      $("keysEmpty").classList.remove("hidden");
+      $("regenConfirm").classList.add("hidden");
+      $("btnRegenArm").classList.add("hidden");
+      $("prog2").classList.remove("done");
+      $("argPkHash").textContent = "Generate your keys in Step 2";
+      $("argRecoveryHash").textContent = "Generate your keys in Step 2";
+      refreshSummary();
+      document.getElementById("step2").scrollIntoView();
+    });
+
+    refreshPredictions();
+    </script>
+  </body>
+</html>
