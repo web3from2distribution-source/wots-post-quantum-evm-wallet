@@ -1,0 +1,13 @@
+# Foundry build outputs
+out/
+cache/
+broadcast/
+
+# Secrets — NEVER commit these
+.env
+keys/*
+!keys/.gitkeep
+*.key
+
+# OS / editor
+.DS_Store
