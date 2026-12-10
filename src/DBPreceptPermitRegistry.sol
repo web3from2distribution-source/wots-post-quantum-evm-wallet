@@ -34,6 +34,14 @@ enum PermitKind {
  * permit bound to native USDC on Polygon. The registry only enforces the
  * permit (cap / expiry / spender); the wallet performs the CCTP V2 burn.
  * The wallet never holds assets on any other chain.
+ *
+ * POL cross-chain swaps (via `usePolSwapPermit`): the permit is an ordinary
+ * fungible permit bound to native POL. The registry enforces it; the wallet
+ * first swaps POL for USDC on Polygon (QuickSwap V2) and then burns that
+ * USDC through CCTP V2 in the same atomic call. `usePolToUsdcPermit` is the
+ * standalone first leg (USDC stays in the wallet). The permit covers the POL
+ * input only; the USDC actually received is floored by a user-supplied
+ * `minUsdcOut` enforced on-chain by the router.
  */
 contract DBPreceptPermitRegistry {
     address public constant NATIVE_POL = address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE);
@@ -323,6 +331,72 @@ contract DBPreceptPermitRegistry {
         );
     }
 
+    /**
+     * @notice Consumes a fungible POL permit, then instructs the wallet to swap
+     *         the POL for USDC on Polygon via QuickSwap V2. The USDC stays in
+     *         the wallet. The permit must be a fungible permit bound to native
+     *         POL (a permit already bound to another asset reverts).
+     */
+    function usePolToUsdcPermit(
+        uint256 nonce,
+        address callerSpender,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyWallet {
+        if (polAmount == 0) revert ZeroCap();
+        if (minUsdcOut == 0) revert ZeroCap();
+
+        Permit storage p = permits[nonce];
+        if (p.nonce == 0) revert PermitNotFound();
+        if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
+
+        _consumePermit(nonce, callerSpender, NATIVE_POL, polAmount);
+
+        emit PermitUsed(
+            nonce, callerSpender, wallet, NATIVE_POL, polAmount, p.cap - p.spent
+        );
+
+        IDBPreceptSpendTarget(wallet).executePermittedPolToUsdcTransfer(polAmount, minUsdcOut);
+    }
+
+    /**
+     * @notice Consumes a fungible POL permit, then instructs the wallet to swap
+     *         the POL for USDC on Polygon and burn that USDC through CCTP V2 to
+     *         a recipient on the destination chain — one atomic call. The permit
+     *         must be a fungible permit bound to native POL and covers the POL
+     *         input only; the CCTP burn amount is the USDC actually received
+     *         from the swap, floored by `minUsdcOut`. The `recipient` in the
+     *         emitted `PermitUsed` event is the EVM destination address (low
+     *         160 bits of `mintRecipient`).
+     */
+    function usePolSwapPermit(
+        uint256 nonce,
+        address callerSpender,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyWallet {
+        if (mintRecipient == bytes32(0)) revert ZeroAddress();
+        if (polAmount == 0) revert ZeroCap();
+        if (minUsdcOut == 0) revert ZeroCap();
+
+        Permit storage p = permits[nonce];
+        if (p.nonce == 0) revert PermitNotFound();
+        if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
+
+        _consumePermit(nonce, callerSpender, NATIVE_POL, polAmount);
+
+        address destinationRecipient = address(uint160(uint256(mintRecipient)));
+        emit PermitUsed(
+            nonce, callerSpender, destinationRecipient, NATIVE_POL, polAmount, p.cap - p.spent
+        );
+
+        IDBPreceptSpendTarget(wallet).executePermittedPolSwapTransfer(
+            destinationDomain, mintRecipient, polAmount, minUsdcOut
+        );
+    }
+
     function remaining(uint256 nonce) external view returns (uint256) {
         Permit storage p = permits[nonce];
         if (p.nonce == 0 || p.revoked || block.timestamp > p.expiry) {
@@ -352,5 +426,15 @@ interface IDBPreceptSpendTarget {
         uint32 destinationDomain,
         bytes32 mintRecipient,
         uint256 amount
+    ) external;
+    function executePermittedPolToUsdcTransfer(
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external;
+    function executePermittedPolSwapTransfer(
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        uint256 polAmount,
+        uint256 minUsdcOut
     ) external;
 }
