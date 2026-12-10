@@ -42,6 +42,20 @@ interface IPermitRegistry {
         bytes32 mintRecipient,
         uint256 amount
     ) external;
+    function usePolToUsdcPermit(
+        uint256 nonce,
+        address callerSpender,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external;
+    function usePolSwapPermit(
+        uint256 nonce,
+        address callerSpender,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external;
 }
 
 /**
@@ -59,6 +73,22 @@ interface ITokenMessengerV2 {
         uint256 maxFee,
         uint32 minFinalityThreshold
     ) external returns (uint64 nonce);
+}
+
+/**
+ * @notice QuickSwap V2 Router on Polygon — the only DEX the POL swap leg calls.
+ * @dev Single named function, fixed parameters. `swapExactETHForTokens` takes
+ *      native POL directly (msg.value), so no wrap step is needed. Path is
+ *      always [WPOL, USDC]. Router is a single immutable contract, heavily
+ *      used on Polygon. Not an aggregator: no opaque calldata is ever passed.
+ */
+interface IQuickSwapV2Router {
+    function swapExactETHForTokens(
+        uint256 amountOutMin,
+        address[] calldata path,
+        address to,
+        uint256 deadline
+    ) external payable returns (uint256[] memory amounts);
 }
 
 /**
@@ -89,17 +119,23 @@ struct PackedUserOperation {
  *   preimage (`recoveryKeyHash`) to clear/advance a stuck pending operation without asking the
  *   exposed main WOTS key to sign again.
  * - All value transfers must go through `permitRegistry.usePermit(...)` (fungible),
- *   `useNFTPermit(...)` (NFTs), or `useSwapPermit(...)` (cross-chain USDC).
+ *   `useNFTPermit(...)` (NFTs), `useSwapPermit(...)` (cross-chain USDC), or the
+ *   POL swap paths `usePolToUsdcPermit(...)` / `usePolSwapPermit(...)`.
  *
  * Holdings: POL + ERC-20s + NFTs on Polygon ONLY. The wallet never holds assets
  * on any other chain. Cross-chain swaps burn USDC on Polygon through Circle
  * CCTP V2 and mint it on the destination chain to an address the user
  * specifies; the wallet never receives or holds the destination output.
+ * A POL cross-chain swap first swaps POL for USDC on Polygon through the
+ * QuickSwap V2 Router (`swapExactETHForTokens`, path [WPOL, USDC]), then
+ * burns that USDC through CCTP V2 in the same atomic call.
  *
- * Cross-chain safety: the swap path calls exactly ONE hardcoded address
- * (CCTP TokenMessengerV2) with exactly ONE function (`depositForBurn`), for
- * exactly ONE asset (native USDC on Polygon). There is no generic call, no
- * arbitrary target, and no way to spend anything except through a permit.
+ * Cross-chain safety: the swap path calls exactly TWO hardcoded addresses
+ * with exactly ONE function each (CCTP TokenMessengerV2 `depositForBurn`,
+ * for exactly ONE asset — native USDC on Polygon — and QuickSwap V2 Router
+ * `swapExactETHForTokens`, for exactly ONE pair — POL/USDC). There is no
+ * generic call, no arbitrary target, and no way to spend anything except
+ * through a permit.
  */
 contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     using SafeERC20 for IERC20;
@@ -119,6 +155,11 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     /// @notice CCTP V2 finality threshold: 2000 = standard transfer (free, ~13-19 min).
     /// @dev 1000 = fast transfer (needs maxFee > 0). This wallet always uses standard.
     uint32 public constant CCTP_STANDARD_FINALITY = 2000;
+    /// @notice QuickSwap V2 Router on Polygon — the only DEX the POL swap leg calls.
+    address public constant QUICKSWAP_V2_ROUTER =
+        address(0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff);
+    /// @notice Wrapped POL on Polygon (the first leg of the QuickSwap path [WPOL, USDC]).
+    address public constant WPOL = address(0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270);
 
     address public immutable entryPoint;
     IWOTSVerifier public immutable wotsVerifier;
@@ -164,6 +205,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         uint256 amount,
         uint64 cctpNonce
     );
+    event PolToUsdcSwapped(uint256 polIn, uint256 usdcOut, uint256 minUsdcOut);
 
     error OnlyEntryPoint();
     error OnlyPermitRegistry();
@@ -394,6 +436,127 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         );
 
         emit CrossChainSwapInitiated(destinationDomain, mintRecipient, amount, cctpNonce);
+    }
+
+    /**
+     * @notice Executes a single permitted POL -> USDC swap on Polygon through the registry.
+     * @dev EntryPoint only. The permit must be a fungible permit bound to native
+     *      POL. The USDC received stays in the wallet. `minUsdcOut` is supplied
+     *      by the user (signed in the UserOp) and enforced on-chain by the
+     *      router: the swap reverts if the output is below it. `minUsdcOut`
+     *      must be > 0 — a floor must always be named.
+     */
+    function executePermittedPolToUsdcSwap(
+        uint256 permitNonce,
+        address spender,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyEntryPoint {
+        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
+
+        pendingOperationDigest = bytes32(0);
+        permitRegistry.usePolToUsdcPermit(permitNonce, spender, polAmount, minUsdcOut);
+    }
+
+    /**
+     * @notice Executes a single permitted POL cross-chain swap through the registry.
+     * @dev EntryPoint only. One atomic call: POL -> USDC on Polygon via
+     *      QuickSwap V2, then that USDC is burned through CCTP V2 to a
+     *      recipient on the destination chain. The permit must be a fungible
+     *      permit bound to native POL and covers the POL input only; the CCTP
+     *      burn amount is the USDC actually received from the swap, which is
+     *      floored by `minUsdcOut`. If either leg fails, the whole call
+     *      reverts — no stuck intermediate USDC. The wallet never receives or
+     *      holds the destination output.
+     */
+    function executePermittedPolSwap(
+        uint256 permitNonce,
+        address spender,
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyEntryPoint {
+        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
+
+        pendingOperationDigest = bytes32(0);
+        permitRegistry.usePolSwapPermit(
+            permitNonce, spender, destinationDomain, mintRecipient, polAmount, minUsdcOut
+        );
+    }
+
+    /**
+     * @notice Called exclusively by `permitRegistry.usePolToUsdcPermit(...)` after `spent` has been updated.
+     * @dev Swaps POL for USDC via QuickSwap V2; the USDC stays in the wallet.
+     *      The amounts are reported in the `PolToUsdcSwapped` event.
+     */
+    function executePermittedPolToUsdcTransfer(
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyPermitRegistry {
+        if (polAmount == 0 || minUsdcOut == 0) revert ZeroAmount();
+        _swapPolToUsdc(polAmount, minUsdcOut);
+    }
+
+    /**
+     * @notice Called exclusively by `permitRegistry.usePolSwapPermit(...)` after `spent` has been updated.
+     * @dev Swaps POL for USDC via QuickSwap V2, then burns exactly the USDC
+     *      received through CCTP V2 to the destination recipient. The ONLY
+     *      external calls this function ever makes are to the hardcoded
+     *      QuickSwap V2 Router (`swapExactETHForTokens`) and the hardcoded
+     *      TokenMessengerV2 (`depositForBurn`).
+     */
+    function executePermittedPolSwapTransfer(
+        uint32 destinationDomain,
+        bytes32 mintRecipient,
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) external onlyPermitRegistry {
+        if (mintRecipient == bytes32(0)) revert ZeroHash();
+        if (polAmount == 0 || minUsdcOut == 0) revert ZeroAmount();
+
+        uint256 usdcReceived = _swapPolToUsdc(polAmount, minUsdcOut);
+
+        IERC20(USDC_POLYGON).forceApprove(CCTP_TOKEN_MESSENGER_V2, usdcReceived);
+        uint64 cctpNonce = ITokenMessengerV2(CCTP_TOKEN_MESSENGER_V2).depositForBurn(
+            usdcReceived,
+            destinationDomain,
+            mintRecipient,
+            USDC_POLYGON,
+            bytes32(0), // destinationCaller: anyone may relay the destination mint
+            0, // maxFee: 0 = standard transfer, no fast-transfer fee
+            CCTP_STANDARD_FINALITY // 2000 = standard finality
+        );
+
+        emit CrossChainSwapInitiated(destinationDomain, mintRecipient, usdcReceived, cctpNonce);
+    }
+
+    /**
+     * @notice Swaps native POL for USDC on Polygon through the QuickSwap V2 Router.
+     * @dev Single named function, fixed path [WPOL, USDC], output to this wallet.
+     *      `deadline` is `block.timestamp`: the swap executes in this block or
+     *      not at all — there is no stale-execution window beyond the permit
+     *      expiry. The router itself enforces `amounts[1] >= minUsdcOut`.
+     *      Called only after the registry has already updated permit `spent`.
+     */
+    function _swapPolToUsdc(
+        uint256 polAmount,
+        uint256 minUsdcOut
+    ) internal returns (uint256 usdcReceived) {
+        address[] memory path = new address[](2);
+        path[0] = WPOL;
+        path[1] = USDC_POLYGON;
+
+        uint256[] memory amounts = IQuickSwapV2Router(QUICKSWAP_V2_ROUTER)
+            .swapExactETHForTokens{value: polAmount}(
+                minUsdcOut,
+                path,
+                address(this),
+                block.timestamp
+            );
+
+        usdcReceived = amounts[1];
+        emit PolToUsdcSwapped(polAmount, usdcReceived, minUsdcOut);
     }
 
     /**
