@@ -69,8 +69,10 @@ contract DBPreceptPQWallet {
     // Tracks pending operation digest that was signed/validated but may have failed or stalled
     bytes32 public pendingOperationDigest;
 
-    // Keccak-256 hash of a dedicated recovery secret/key (never uses ECDSA)
-    bytes32 public recoveryKeyHash;
+    // Keccak-256 hash of a dedicated recovery secret/key (never uses ECDSA).
+    // Set once in the constructor and immutable: the recovery secret cannot
+    // be rotated after deployment.
+    bytes32 public immutable recoveryKeyHash;
 
     // Prevents reusing any WOTS signature payload + userOpHash pair
     mapping(bytes32 => bool) public usedSignatureDigests;
@@ -87,7 +89,6 @@ contract DBPreceptPQWallet {
         uint256 indexed newWotsIndex,
         bytes32 newPkHash
     );
-    event RecoveryKeyUpdated(bytes32 indexed previousRecoveryHash, bytes32 indexed newRecoveryHash);
     event ValueTransferred(address indexed asset, address indexed recipient, uint256 amount);
 
     error OnlyEntryPoint();
@@ -243,22 +244,6 @@ contract DBPreceptPQWallet {
 
         emit StuckOperationCleared(cleared, newIndex, replacementWotsPkHash);
         emit KeyRotated(oldIndex, newIndex, oldPkHash, replacementWotsPkHash);
-    }
-
-    /**
-     * @notice Rotates the recovery key hash when supplied with the valid current recovery secret.
-     */
-    function rotateRecoveryKey(
-        bytes32 currentRecoverySecret,
-        bytes32 newRecoveryKeyHash
-    ) external {
-        if (newRecoveryKeyHash == bytes32(0)) revert ZeroHash();
-        if (keccak256(abi.encodePacked(currentRecoverySecret)) != recoveryKeyHash) {
-            revert InvalidRecoveryProof();
-        }
-        bytes32 prev = recoveryKeyHash;
-        recoveryKeyHash = newRecoveryKeyHash;
-        emit RecoveryKeyUpdated(prev, newRecoveryKeyHash);
     }
 
     function _payPrefund(uint256 missingAccountFunds) internal {
