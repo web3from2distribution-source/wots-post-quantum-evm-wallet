@@ -3,7 +3,7 @@ pragma solidity 0.8.24;
 
 /**
  * @title DBPreceptPermitRegistry
- * @notice Enforces DBPrecept Standard permits and one-way kill switch for a wallet.
+ * @notice Enforces DBPrecept Standard permits for a wallet.
  *
  * Asset Binding Design (Option A — Bound Asset on Permit):
  * Each `Permit` records a `boundAsset` address. When a permit is first used via `usePermit(...)`,
@@ -24,9 +24,8 @@ contract DBPreceptPermitRegistry {
         bool revoked;
     }
 
-    address public issuer;
+    address public immutable issuer;
     address public immutable wallet;
-    bool public paused;
     uint256 public nextNonce;
 
     mapping(uint256 => Permit) public permits;
@@ -47,8 +46,6 @@ contract DBPreceptPermitRegistry {
         uint256 remainingAfter
     );
     event PermitRevoked(uint256 indexed nonce, address indexed revokedBy);
-    event IssuerRotated(address indexed previousIssuer, address indexed newIssuer);
-    event PausedForever(address indexed triggeredBy);
 
     error NotIssuer();
     error NotWallet();
@@ -56,7 +53,6 @@ contract DBPreceptPermitRegistry {
     error ZeroAddress();
     error ZeroCap();
     error ExpiredTimestamp();
-    error WalletPaused();
     error PermitNotFound();
     error PermitRevokedError();
     error PermitExpiredError();
@@ -74,11 +70,6 @@ contract DBPreceptPermitRegistry {
         _;
     }
 
-    modifier whenNotPaused() {
-        if (paused) revert WalletPaused();
-        _;
-    }
-
     constructor(address initialIssuer, address walletAddress) {
         if (initialIssuer == address(0) || walletAddress == address(0)) revert ZeroAddress();
         issuer = initialIssuer;
@@ -93,7 +84,7 @@ contract DBPreceptPermitRegistry {
         address spender,
         uint256 cap,
         uint64 expiry
-    ) external onlyIssuer whenNotPaused returns (uint256 nonce) {
+    ) external onlyIssuer returns (uint256 nonce) {
         if (spender == address(0)) revert ZeroAddress();
         if (cap == 0) revert ZeroCap();
         if (expiry <= block.timestamp) revert ExpiredTimestamp();
@@ -114,26 +105,6 @@ contract DBPreceptPermitRegistry {
         });
 
         emit PermitIssued(nonce, spender, cap, expiry);
-    }
-
-    /**
-     * @notice Rotates the issuer role to a new address. Old issuer loses issuance authority immediately.
-     */
-    function rotateIssuer(address newIssuer) external onlyIssuer whenNotPaused {
-        if (newIssuer == address(0)) revert ZeroAddress();
-        address previous = issuer;
-        issuer = newIssuer;
-        emit IssuerRotated(previous, newIssuer);
-    }
-
-    /**
-     * @notice Irreversible one-way kill switch. Once called, the wallet can never spend again.
-     */
-    function pause() external onlyIssuer {
-        if (!paused) {
-            paused = true;
-            emit PausedForever(msg.sender);
-        }
     }
 
     /**
@@ -158,7 +129,7 @@ contract DBPreceptPermitRegistry {
         address recipient,
         address asset,
         uint256 amount
-    ) external onlyWallet whenNotPaused {
+    ) external onlyWallet {
         if (recipient == address(0) || asset == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroCap();
 
@@ -203,7 +174,6 @@ contract DBPreceptPermitRegistry {
     }
 
     function isValid(uint256 nonce) external view returns (bool) {
-        if (paused) return false;
         Permit storage p = permits[nonce];
         if (p.nonce == 0 || p.revoked) return false;
         if (block.timestamp > p.expiry) return false;
