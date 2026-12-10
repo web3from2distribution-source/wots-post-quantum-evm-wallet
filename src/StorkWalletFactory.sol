@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {DBPreceptPermitRegistry} from "pqwallet/DBPreceptPermitRegistry.sol";
-import {DBPreceptPQWallet} from "pqwallet/DBPreceptPQWallet.sol";
+import {DBPreceptPermitRegistry} from "./DBPreceptPermitRegistry.sol";
+import {DBPreceptPQWallet} from "./DBPreceptPQWallet.sol";
 
 /**
  * @title StorkWalletFactory
@@ -40,11 +40,10 @@ import {DBPreceptPQWallet} from "pqwallet/DBPreceptPQWallet.sol";
  *      `_computeCreateAddress` and is tested against Foundry's
  *      `vm.computeCreateAddress` cheatcode (the ground truth) for pairs 0, 1 and 2.
  *
- *      REMIX NOTE: the `pqwallet/...` imports below are a Foundry remapping to
- *      `../wots-wallet-deploy/src/`. In Remix, upload WOTSVerifier.sol,
+ *      REMIX NOTE: the imports below are plain `./...sol` relative imports,
+ *      so this file works in Remix as-is. Upload WOTSVerifier.sol,
  *      DBPreceptPermitRegistry.sol and DBPreceptPQWallet.sol into the SAME
- *      Remix folder as this file and change both imports to `./...sol`.
- *      Nothing else in this file changes.
+ *      Remix folder as this file — no import changes needed.
  *
  *      ISSUER: the registry issuer of each new pair is `msg.sender` (the creator),
  *      NOT the factory and NOT the Office. Each creator controls only their own pair.
