@@ -3,174 +3,171 @@
 Complete Foundry project for the DBPrecept post-quantum ERC-4337 wallet.
 Chain: **Polygon, chain ID 137, gas in POL.** No real funds until audited.
 
-## What is in this package (nothing altered)
+## Live deployment — factory-based
+
+The Stork Wallet factory is **live on Polygon mainnet** at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` (deployed 2026-12-10). Wallet pair **#0 has been live since 2026-12-10 15:43 PST**. New wallet/registry pairs are created through the factory — do not deploy new direct wallet/registry pairs for production use. The direct-deploy script (`script/Deploy.s.sol`) and the deploy helper (`wots-wallet-deploy-helper.html`) are retained for the superseded direct-deploy flow only.
+
+This codebase is still an **unaudited prototype** — use **test amounts only**. Do **NOT** hold real funds in these contracts until a formal independent security audit is completed.
+
+The contracts are **fully immutable by design**: there is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch. The issuer can only `issue(...)` and `revoke(...)` permits.
+
+## What is in this package
 
 | File | What it is |
-|---|---|
+| --- | --- |
+| `src/StorkWalletFactory.sol` | Factory that creates wallet/registry pairs on Polygon. Live at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. |
 | `src/WOTSVerifier.sol` | WOTS+ (Keccak-256) signature verifier. No constructor args. |
-| `src/DBPreceptPermitRegistry.sol` | DBPrecept permit registry + one-way kill switch. |
-| `src/DBPreceptPQWallet.sol` | ERC-4337 v0.7 smart wallet. WOTS-only authorization. |
-| `test/DBPreceptPQWallet.t.sol` | 17 wallet tests (the fixed version, 25/25 with the verifier tests). |
-| `test/WOTSVerifier.t.sol` | 8 verifier tests. |
-| `script/Deploy.s.sol` | Deploys all three contracts in one broadcast. |
+| `src/DBPreceptPermitRegistry.sol` | DBPrecept permit registry. The issuer can only `issue(...)` and `revoke(...)`. |
+| `src/DBPreceptPQWallet.sol` | ERC-4337 v0.7 smart wallet. WOTS-only authorization. Supports NFT sends and swaps via permit-gated paths. |
+| `test/DBPreceptPQWallet.t.sol` | Wallet tests (current version). |
+| `test/DBPreceptNFTSwap.t.sol` | NFT swap tests. |
+| `test/DBPreceptPolSwap.t.sol` | POL swap tests. |
+| `test/WOTSVerifier.t.sol` | Verifier tests (current version). |
+| `script/Deploy.s.sol` | Direct-deploy script for the three wallet contracts in one broadcast. Retained for the superseded direct-deploy flow; new wallets should be created via the factory. |
 | `script/GenerateKeys.s.sol` | Generates the first WOTS keypair + recovery hash. |
 | `foundry.toml`, `remappings.txt` | Foundry config, solc 0.8.24. |
-| `README.md` | Project README (Gemini's corrected version). |
+| `README.md` | Project README. |
 | `.env.example` | Template for deployment secrets. Copy to `.env`. |
 
 ## The parts that go on Polygon
 
-There are **three contracts you deploy**, plus **one you reference** and **one off-chain step**:
+The factory creates each wallet/registry pair. For each pair:
 
-1. **WOTSVerifier** — deploy. No constructor arguments.
-2. **DBPreceptPermitRegistry** — deploy. Needs the issuer address and the wallet address.
-3. **DBPreceptPQWallet** — deploy. Needs the EntryPoint, verifier, registry, first WOTS public-key hash, and recovery key hash.
-4. **EntryPoint v0.7** — already live on Polygon at `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. You do NOT deploy it. The wallet points at it. Verified on-chain 2026-12-07 (contract bytecode present at that address).
-5. **Key generation (off-chain)** — the first WOTS keypair and the recovery secret are generated before deployment. Their hashes go into the wallet constructor. The secret key file is the keys to the wallet.
+1. **WOTSVerifier** — deployed by the factory. No constructor arguments.
+2. **DBPreceptPermitRegistry** — deployed by the factory. Its issuer is the address that called the factory (`msg.sender`), and it is bound to the pair's wallet.
+3. **DBPreceptPQWallet** — deployed by the factory. Needs the EntryPoint, verifier, registry, first WOTS public-key hash, and recovery key hash.
+4. **EntryPoint v0.7** — already live on Polygon at `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. You do NOT deploy it. The wallet points at it.
+5. **Key generation (off-chain)** — the first WOTS keypair and the recovery secret are generated before creating a pair. Their hashes go into the factory call. The secret key file is the keys to the wallet.
 
-The chicken-and-egg: the registry needs the wallet address, and the wallet needs the registry address. `Deploy.s.sol` solves it by predicting the wallet address from the deployer's nonce (the deployer makes exactly 3 CREATEs in order: verifier, registry, wallet), then asserting the prediction was right. If the assert fails, stop — do not fund or use the wallet.
+The factory deploys each pair deterministically (CREATE2) and records it by `pairId` (0-based). Pair #0 is the first pair created. Use `predictNextWalletAddress()` / `predictNextRegistryAddress()` before creating a pair, and `walletAddress(pairId)` / `registryAddress(pairId)` afterwards, to confirm the addresses.
 
 ## Prerequisites
 
 - Foundry installed (`forge`, `cast`). https://getfoundry.sh
-- A **dedicated deployer wallet** (fresh EOA) funded with ~0.5 POL for gas. Use a fresh wallet so its nonce is predictable and nothing else moves it.
-- An **issuer address** — the address that will issue permits and pause the registry. This should be an address Mr. Redd controls. It can be the same as the deployer, but keeping them separate is cleaner.
+- A **dedicated wallet** funded with ~0.5 POL for gas to call the factory. The caller becomes the pair's issuer — this should be an address you control, because only the issuer can `issue(...)` permits (and `revoke(...)` them). There is no way to change the issuer afterwards: there is no `rotateIssuer()`.
 - A Polygon RPC URL. Public node that worked 2026-12-07: `https://polygon-bor-rpc.publicnode.com`
 - A PolygonScan API key (optional, for contract verification).
 
 ## Step 0 — Install and check the tests pass
 
 ```bash
-cd wots-wallet-deploy
+cd wots-post-quantum-evm-wallet
 forge test
 ```
 
-Expect **25/25 passing** (17 wallet + 8 verifier). If anything fails, stop — do not deploy.
+Expect the tests to pass. If anything fails, stop — do not create a pair.
 
 ## Step 1 — Generate the first WOTS keypair and the recovery hash
 
-Do this **offline, on a trusted machine, once**.
+Do this **offline, on a trusted machine, once** per pair.
 
 ```bash
 # Generate two DIFFERENT random 32-byte values (do not reuse one for the other).
 openssl rand -hex 32   # -> use as WOTS_SEED
 openssl rand -hex 32   # -> use as RECOVERY_SECRET
-
-WOTS_SEED=0x<first value> RECOVERY_SECRET=0x<second value> \
-  forge script script/GenerateKeys.s.sol
 ```
 
-This prints two values and writes the secret key material to `keys/wots-key-0.json`:
+Then generate the first WOTS public-key hash and the recovery key hash with `script/GenerateKeys.s.sol` (see `README.md`). Keep the WOTS secret key and the recovery secret offline and backed up — losing them loses the wallet. If the recovery secret leaks, anyone with it can call `replaceStuckOperation` and replace the WOTS key.
 
-- `INITIAL_WOTS_PK_HASH` — the public commitment of the first WOTS key. Goes in `.env`.
-- `RECOVERY_KEY_HASH` — `keccak256(recoverySecret)`. Goes in `.env`.
+## Step 2 — Create a wallet pair through the factory
 
-**`keys/wots-key-0.json` is the keys to the wallet.** It holds the seed, all 67 secret nodes, the public-key hash, and the recovery secret. It is gitignored. Never commit it, never share it, never paste it anywhere. Back it up offline (encrypted USB, paper in a safe). If it is lost, the wallet's first key can never sign. If it leaks, anyone holding it can sign as the wallet's first key.
-
-The script never prints the secret nodes — only the two hashes.
-
-## Step 2 — Configure `.env`
+Check the factory first, then create the pair. The factory's `creationFee` defaults to 0 — confirm it before sending, and send that fee (if any) with the call.
 
 ```bash
-cp .env.example .env
+FACTORY=0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57
+
+# Confirm the fee and the next pair's predicted addresses.
+cast call $FACTORY "creationFee()" --rpc-url $POLYGON_RPC_URL
+cast call $FACTORY "nextPairId()" --rpc-url $POLYGON_RPC_URL
+cast call $FACTORY "predictNextWalletAddress()" --rpc-url $POLYGON_RPC_URL
+cast call $FACTORY "predictNextRegistryAddress()" --rpc-url $POLYGON_RPC_URL
+
+# Create the pair. The caller becomes the pair's issuer.
+# INITIAL_WOTS_PK_HASH and RECOVERY_KEY_HASH are the 32-byte hashes from Step 1.
+cast send $FACTORY "createWallet(bytes32,bytes32)" $INITIAL_WOTS_PK_HASH $RECOVERY_KEY_HASH \
+  --rpc-url $POLYGON_RPC_URL --private-key $PRIVATE_KEY
 ```
 
-Fill in:
+`createWallet` returns `(pairId, wallet, registry)`. Record all three, plus the transaction hash. The `pairId` is 0-based; pair #0 is already live.
 
-- `PRIVATE_KEY` — deployer private key, `0x`-prefixed. Never commit `.env`.
-- `ISSUER` — the issuer address.
-- `INITIAL_WOTS_PK_HASH` — from Step 1.
-- `RECOVERY_KEY_HASH` — from Step 1.
-- `POLYGON_RPC_URL` — your Polygon RPC endpoint.
-- `POLYGONSCAN_API_KEY` — for verification (optional).
-
-## Step 3 — Dry run (simulate, no broadcast)
+## Step 3 — Verify the new pair
 
 ```bash
-source .env
-forge script script/Deploy.s.sol --rpc-url $POLYGON_RPC_URL
-```
-
-This simulates the deployment without sending transactions. Check that the predicted wallet address looks right and no step reverts. If it fails here, fix it before broadcasting.
-
-## Step 4 — Deploy to Polygon
-
-```bash
-source .env
-forge script script/Deploy.s.sol \
-  --rpc-url $POLYGON_RPC_URL \
-  --broadcast \
-  --verify \
-  --etherscan-api-key $POLYGONSCAN_API_KEY
-```
-
-This deploys the three contracts in one broadcast and verifies the source on PolygonScan. Save the addresses it prints:
-
-- `WOTSVerifier`
-- `PermitRegistry`
-- `PQWallet`
-
-Gas: a dry run on 2026-12-07 estimated ~4.33M gas total for the three deploys (~2.5 POL at the high gas price the estimator used). Real Polygon gas is usually much lower, so expect roughly 0.2–0.5 POL in practice. Make sure the deployer wallet holds at least 1 POL to be safe.
-
-The script asserts on-chain that the registry points at the wallet, the wallet points at the registry and verifier, the EntryPoint is the canonical v0.7, and the initial key hash and recovery hash match what you passed in. If any assert fails, the broadcast stops and you do not proceed.
-
-If you skip `--verify` (no PolygonScan key), verify the contracts afterwards on PolygonScan with the flattened source or the standard JSON input.
-
-## Step 5 — Verify the deployment on-chain
-
-```bash
-source .env
-# Replace WALLET, REGISTRY, VERIFIER with the deployed addresses.
+# Replace PAIR_ID, WALLET and REGISTRY with the values from Step 2.
+cast call $FACTORY "walletAddress(uint256)" $PAIR_ID --rpc-url $POLYGON_RPC_URL
+cast call $FACTORY "registryAddress(uint256)" $PAIR_ID --rpc-url $POLYGON_RPC_URL
 cast call $WALLET "currentWotsPkHash()" --rpc-url $POLYGON_RPC_URL
-cast call $WALLET "wotsIndex()" --rpc-url $POLYGON_RPC_URL
 cast call $WALLET "entryPoint()" --rpc-url $POLYGON_RPC_URL
-cast call $WALLET "permitRegistry()" --rpc-url $POLYGON_RPC_URL
-cast call $REGISTRY "wallet()" --rpc-url $POLYGON_RPC_URL
 cast call $REGISTRY "issuer()" --rpc-url $POLYGON_RPC_URL
-cast call $REGISTRY "paused()" --rpc-url $POLYGON_RPC_URL
+cast call $REGISTRY "wallet()" --rpc-url $POLYGON_RPC_URL
 ```
 
-Expect: `wotsIndex` is 0, `entryPoint` is `0x0000000071727De22E5E9d8BAf0edAc6f37da032`, `permitRegistry` is the registry address, `registry.wallet()` is the wallet address, `issuer` is your issuer address, `paused` is false. Also confirm all three contracts show as verified on PolygonScan.
+Confirm:
 
-## Step 6 — Fund the wallet (small test amount only)
+- `walletAddress(PAIR_ID)` and `registryAddress(PAIR_ID)` match the addresses returned by `createWallet`.
+- `currentWotsPkHash()` equals `INITIAL_WOTS_PK_HASH`.
+- `issuer()` is the address that called the factory.
+- `registry.wallet()` is the wallet address.
+- `entryPoint()` is `0x0000000071727De22E5E9d8BAf0edAc6f37da032`.
 
-The wallet needs POL to pay the EntryPoint prefund on each UserOp, plus whatever assets it will spend.
+If any check fails, stop — do not fund or use the wallet.
+
+## Step 4 — Fund the wallet (test amounts only)
+
+Send a small test amount of POL to the wallet address, and optionally a small amount of an ERC-20 such as USDC. Remember: unaudited prototype — test amounts only.
+
+## Step 5 — Issue a permit
+
+Only the issuer (the address that created the pair) can issue permits. Issue a bounded, expiring permit for the spender and asset you intend to use:
 
 ```bash
-# Send a small amount of POL first (e.g. 0.1 POL) for gas/prefund.
-cast send $WALLET --value 0.1ether --private-key $PRIVATE_KEY --rpc-url $POLYGON_RPC_URL
-# Send a small amount of USDC for a first test spend (native USDC on Polygon:
-# 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359).
+cast send $REGISTRY "issue(address,address,uint256,uint256)" $SPENDER $ASSET $CAP $EXPIRY \
+  --rpc-url $POLYGON_RPC_URL --private-key $ISSUER_PRIVATE_KEY
 ```
 
-**Prototype warning:** this wallet is not audited. Fund only a small test amount until it has been scanned and audited. Do not put real funds in it yet.
+`issue` returns the permit `nonce`. A permit can be revoked at any time by the issuer or the named spender via `revoke(nonce)`.
 
-## Step 7 — End-to-end test on Polygon
+## Step 6 — First UserOperation, NFT sends, and swaps
 
-1. **Issue a permit** (as the issuer) for a test spender, a small cap, and a short expiry:
-   `registry.issue(spender, cap, expiry)` — the issuer calls this directly.
-2. **Build a UserOp** calling `wallet.executePermittedSpend(...)`, sign it with the first WOTS secret key (`sk0` from `keys/wots-key-0.json`), and set the next public-key hash to the second keypair's hash. (The test file's `_signWots` shows the exact signing math: big-endian checksum, 67 chains, 15 steps.)
-3. **Submit it.** For a first test, call `EntryPoint.handleOps` directly from an EOA — no bundler needed. For production use, submit through a bundler (Pimlico, Alchemy, Stackup).
-4. **Confirm** the spend landed, the permit's `remaining` dropped by the amount, and `wotsIndex` advanced to 1.
+Submit a UserOperation through the ERC-4337 EntryPoint v0.7, signed with the WOTS key for `INITIAL_WOTS_PK_HASH`, rotating to the next WOTS public-key hash. The wallet supports:
 
-If any step fails, stop and diagnose before funding more.
+- POL and ERC-20 transfers via `executePermittedSpend` / `executePermittedTransfer` / `executePermittedBatch`.
+- NFT sends via `executePermittedNFTTransfer(...)` / `sendNFT(...)`.
+- Swaps via `executePermittedSwap(...)`, `swapExactPolForTokens(...)`, and `swapExactTokensForPol(...)`.
 
-## After deployment — scans and audits
+All of these paths require a valid, unexpired, unrevoked DBPrecept permit for the asset being moved.
 
-Deployment is not the finish line. In order:
+## What can go wrong
 
-1. **Slither** (static analysis) on the three contracts. Fix or document every High/Medium.
-2. **A second independent review** of the contracts (the Claude cross-review already discussed).
-3. **A formal audit** by an independent auditor before the wallet holds real funds.
-4. **A bug bounty / contest** only after the audit.
+- **Wrong `pairId` / addresses:** always verify with `walletAddress(pairId)` / `registryAddress(pairId)` before funding.
+- **Issuer key lost:** there is no `rotateIssuer()`. If the issuer key is lost, no new permits can ever be issued for that pair.
+- **Recovery secret leaked:** anyone with it can call `replaceStuckOperation` and replace the WOTS key.
+- **WOTS key reused:** each WOTS key is single-use. Reusing a key after signing is blocked on-chain; generate the next key before signing.
+- **No pause or kill switch:** the contracts are fully immutable. A compromised issuer key or a bug cannot be stopped on-chain — only individual permits can be revoked via `revoke(nonce)`.
 
-The wallet must not hold real funds until at least (1) and (2) are done, and ideally (3).
+## Notes
 
-## Known limits (stated, not hidden)
+- The factory is the deployed entry point for new wallets. `script/Deploy.s.sol` deploys the three wallet contracts directly in one broadcast and is retained for the superseded direct-deploy flow; it does not deploy the factory.
+- The factory's `creationFee` defaults to 0 and its fee recipient / office roles are set at factory deployment. Check `creationFee()` before creating a pair.
+- Keep `PRIVATE_KEY`, the WOTS secret key, and the recovery secret out of the repository and out of shared logs.
 
-- Prototype. Not deployed before this run, not audited, not ready for real funds.
-- The recovery secret is a single point of failure: anyone who learns it can replace a stuck operation and install a key they control.
-- The WOTS signature is 2,144 bytes; gas per UserOp is substantial (Polygon is chosen because it is affordable).
-- `usedSignatureDigests` grows forever (necessary for replay protection as designed).
-- Asset binding is first-use: the first spend locks the permit to that asset forever, so the owner must spend the intended asset first.
-- `validateUserOp` rejects a zero next key but does not reject a next key equal to the current key or a previously used key — rotation discipline depends on the operator supplying a fresh key each time.
+## Final checklist
+
+- [ ] Tests pass (`forge test`).
+- [ ] First WOTS keypair and recovery hash generated offline; secrets backed up offline.
+- [ ] Factory address confirmed: `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` on Polygon (chain ID 137).
+- [ ] Pair created via `createWallet`; `pairId`, wallet, and registry addresses recorded.
+- [ ] Verification checks in Step 3 all pass.
+- [ ] Wallet funded with test amounts only.
+- [ ] Permit issued by the pair's issuer; first UserOperation succeeds.
+
+## Appendix — Recorded live deployment
+
+| Item | Value |
+| --- | --- |
+| Network | Polygon mainnet, chain ID 137 |
+| Stork Wallet Factory | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
+| Factory deployed | 2026-12-10 |
+| Wallet pair #0 live since | 2026-12-10 15:43 PST |
+| EntryPoint v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` |
+| Audit status | Unaudited — test amounts only |
