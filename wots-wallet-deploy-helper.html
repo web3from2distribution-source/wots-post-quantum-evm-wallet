@@ -227,6 +227,7 @@
         <strong>Prototype — not audited.</strong>
         These contracts have not had a formal audit. Deploy them, test them, scan them — but fund the wallet with only a small test amount until the scans and review are done.
       </div>
+      <div class="alert warn"><strong>Superseded direct-deploy flow.</strong> This helper serves the supersed direct-deploy flow. New wallets are created through the live Stork Wallet factory on Polygon mainnet (see DEPLOY.md).</div>div>
 
       <nav class="progress" aria-label="Progress">
         <a href="#step1" id="prog1"><span class="pnum">1</span> Deployer wallet</a>
@@ -503,7 +504,6 @@
           <li><span class="box">✓</span><span>All three “matches prediction” checks in Step 3 are green.</span></li>
           <li><span class="box">✓</span><span>On the wallet's PolygonScan page, read <span class="mono">currentWotsPkHash()</span> — it equals your Key 0 hash from Step 2 — and <span class="mono">wotsIndex()</span> reads <span class="mono">0</span>.</span></li>
           <li><span class="box">✓</span><span><span class="mono">entryPoint()</span> reads <span class="mono break">0x0000000071727De22E5E9d8BAf0edAc6f37da032</span> and <span class="mono">permitRegistry()</span> reads your registry address.</span></li>
-          <li><span class="box">✓</span><span>On the registry's page, <span class="mono">wallet()</span> reads your wallet address, <span class="mono">issuer()</span> reads your issuer address, and <span class="mono">paused()</span> reads <span class="mono">false</span>.</span></li>
           <li><span class="box">✓</span><span>Verify the source of all three contracts on PolygonScan (Contract tab → Verify and Publish, compiler 0.8.24) so anyone can read exactly what was deployed.</span></li>
           <li><span class="box">✓</span><span>Fund the wallet with a small test amount only — around 0.1 POL — and run one small permitted spend end to end before anything larger.</span></li>
           <li><span class="box">✓</span><span>Then the scans: run Slither over the three contracts and get an independent review before the wallet holds real funds.</span></li>
