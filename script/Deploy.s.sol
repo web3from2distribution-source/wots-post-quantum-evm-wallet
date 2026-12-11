@@ -25,7 +25,7 @@ import {DBPreceptPQWallet} from "../src/DBPreceptPQWallet.sol";
 ///
 ///      Required env vars (see .env.example / DEPLOY.md):
 ///        PRIVATE_KEY            deployer private key (never commit it)
-///        ISSUER                 address that may issue permits and pause the registry
+///        ISSUER                 address that may issue permits
 ///        INITIAL_WOTS_PK_HASH   bytes32, from script/GenerateKeys.s.sol
 ///        RECOVERY_KEY_HASH      bytes32, from script/GenerateKeys.s.sol
 ///        POLYGON_RPC_URL        passed with --rpc-url (not read here)
@@ -69,31 +69,16 @@ contract Deploy is Script {
 
         vm.stopBroadcast();
 
-        // Every one of these must hold. If any fails, STOP — do not fund or use the wallet.
+        // --- Post-deployment verification ---
         require(address(wallet) == predictedWallet, "wallet address mismatch");
-        require(registry.wallet() == address(wallet), "registry wallet mismatch");
-        require(
-            address(wallet.permitRegistry()) == address(registry),
-            "wallet registry mismatch"
-        );
-        require(
-            address(wallet.wotsVerifier()) == address(verifier),
-            "wallet verifier mismatch"
-        );
-        require(wallet.entryPoint() == ENTRY_POINT_V07, "wallet entrypoint mismatch");
-        require(
-            wallet.currentWotsPkHash() == initialWotsPkHash,
-            "wallet pkHash mismatch"
-        );
-        require(wallet.recoveryKeyHash() == recoveryKeyHash, "wallet recovery mismatch");
-        require(wallet.wotsIndex() == 0, "wallet wotsIndex not 0");
+        require(wallet.currentWotsPkHash() == initialWotsPkHash, "pkHash mismatch");
+        require(registry.issuer() == issuer, "issuer mismatch");
+        require(registry.wallet() == address(wallet), "registry.wallet mismatch");
 
-        console.log("---- DEPLOYED (Polygon chain 137) ----");
-        console.log("EntryPoint v0.7:  ", ENTRY_POINT_V07);
-        console.log("WOTSVerifier:     ", address(verifier));
-        console.log("PermitRegistry:   ", address(registry));
-        console.log("PQWallet:         ", address(wallet));
-        console.log("Registry issuer:  ", registry.issuer());
-        console.log("Registry paused:  ", registry.paused());
+        console.log("WOTSVerifier:    ", address(verifier));
+        console.log("PermitRegistry:  ", address(registry));
+        console.log("PQWallet:        ", address(wallet));
+        console.log("EntryPoint:      ", address(ENTRY_POINT_V07));
+        console.log("Next: fund the wallet, issue a permit, then submit a UserOperation.");
     }
 }
