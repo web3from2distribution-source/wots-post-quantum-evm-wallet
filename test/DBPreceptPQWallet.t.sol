@@ -212,21 +212,21 @@ contract DBPreceptPQWalletTest is Test {
         wallet.executePermittedSpend(nonce, otherSpender, recipient, address(usdc), 50 * 10 ** 6);
     }
 
-    function test_06_OneWayKillSwitchBlocksAllSpendsForever() public {
+    function test_06_NoPauseExistsAndSpendsCannotBeKilled() public {
+        // The pause / kill switch was removed by design: no pause() or paused()
+        // selector exists on the registry, and there is no way to block spends.
+        (bool okPause, ) = address(registry).call(abi.encodeWithSignature("pause()"));
+        assertFalse(okPause);
+        (bool okPaused, ) = address(registry).call(abi.encodeWithSignature("paused()"));
+        assertFalse(okPaused);
+
+        // A normal spend still works: issuing and spending are unaffected.
         vm.prank(issuer);
         uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
-        vm.prank(issuer);
-        registry.pause();
-        assertTrue(registry.paused());
-
         vm.prank(entryPointAddr);
-        vm.expectRevert(DBPreceptPermitRegistry.WalletPaused.selector);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 10 * 10 ** 6);
-
-        // Confirm no unpause selector exists on the registry
-        (bool ok, ) = address(registry).call(abi.encodeWithSignature("unpause()"));
-        assertFalse(ok);
+        assertEq(usdc.balanceOf(recipient), 10 * 10 ** 6);
     }
 
     function test_07_ReusedWotsKeyIsRejectedAfterRotation() public {
@@ -257,14 +257,14 @@ contract DBPreceptPQWalletTest is Test {
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 250 * 10 ** 6);
 
-        (, , , uint256 spent1, , , ) = registry.permits(nonce);
+        (, , , uint256 spent1, , , , , ) = registry.permits(nonce);
         assertEq(spent1, 250 * 10 ** 6);
         assertEq(registry.remaining(nonce), 750 * 10 ** 6);
 
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 400 * 10 ** 6);
 
-        (, , , uint256 spent2, , , ) = registry.permits(nonce);
+        (, , , uint256 spent2, , , , , ) = registry.permits(nonce);
         assertEq(spent2, 650 * 10 ** 6);
         assertEq(registry.remaining(nonce), 350 * 10 ** 6);
     }
@@ -294,18 +294,24 @@ contract DBPreceptPQWalletTest is Test {
         registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
     }
 
-    function test_11_RotateIssuerTransfersAuthority() public {
-        vm.prank(issuer);
-        registry.rotateIssuer(newIssuer);
-        assertEq(registry.issuer(), newIssuer);
+    function test_11_NoRotateIssuerIssuerIsImmutable() public {
+        // The issuer is set once in the constructor and can never be rotated
+        // (removed by design): no rotateIssuer() selector exists, and the
+        // original issuer keeps issuance authority.
+        (bool ok, ) = address(registry).call(
+            abi.encodeWithSignature("rotateIssuer(address)", newIssuer)
+        );
+        assertFalse(ok);
+        assertEq(registry.issuer(), issuer);
 
         vm.prank(issuer);
-        vm.expectRevert(DBPreceptPermitRegistry.NotIssuer.selector);
-        registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
-
-        vm.prank(newIssuer);
         uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
         assertTrue(registry.isValid(nonce));
+
+        // A non-issuer still cannot issue.
+        vm.prank(newIssuer);
+        vm.expectRevert(DBPreceptPermitRegistry.NotIssuer.selector);
+        registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
     }
 
     function test_12_InvalidWotsSignatureIsRejected() public {
