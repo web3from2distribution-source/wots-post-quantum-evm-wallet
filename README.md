@@ -14,7 +14,7 @@ Standard Ethereum externally owned accounts (EOAs) rely on ECDSA signatures, whi
 | --- | --- |
 | Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
 
-Wallet pair **#0** — the first wallet/registry pair created by the factory — has been live since **2026-12-10 15:43 PST**. New wallet/registry pairs are created through the factory's `createPair(...)`. The factory is the deployed entry point for new wallets; see `DEPLOY.md` for the factory-based deployment flow.
+Wallet pair **#0** — the first wallet/registry pair created by the factory — has been live since **2026-12-10 15:43 PST**. New wallet/registry pairs are created through the factory's `createWallet(...)`. The factory is the deployed entry point for new wallets; see `DEPLOY.md` for the factory-based deployment flow.
 
 ## How It Works
 
@@ -40,7 +40,7 @@ Wallet pair **#0** — the first wallet/registry pair created by the factory —
 1. Install Foundry (`forge`) and OpenZeppelin contracts (`v5.x`).
 2. Place `WOTSVerifier.sol`, `DBPreceptPermitRegistry.sol`, `DBPreceptPQWallet.sol`, and `StorkWalletFactory.sol` in `src/`, and `DBPreceptPQWallet.t.sol`, `DBPreceptNFTSwap.t.sol`, `DBPreceptPolSwap.t.sol`, and `WOTSVerifier.t.sol` in `test/`.
 3. Run tests locally with `forge test` (with chain ID set to `137` in test setup).
-4. The Stork Wallet factory is deployed on Polygon mainnet at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. Create new wallet/registry pairs through the factory's `createPair(...)` — see `DEPLOY.md` for the factory-based deployment flow. Wallet pair #0 has been live since 2026-12-10.
+4. The Stork Wallet factory is deployed on Polygon mainnet at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. Create new wallet/registry pairs through the factory's `createWallet(...)` — see `DEPLOY.md` for the factory-based deployment flow. Wallet pair #0 has been live since 2026-12-10.
 5. The wallet supports NFT sends (`executePermittedNFTTransfer` / `sendNFT`) and swaps (`executePermittedSwap`, `swapExactPolForTokens`, `swapExactTokensForPol`), all gated by DBPrecept permits.
 6. This system is unaudited — use test amounts only. Do not hold real funds in these contracts until a formal independent security audit is complete.
 
