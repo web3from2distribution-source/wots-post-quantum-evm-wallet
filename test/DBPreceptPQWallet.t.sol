@@ -417,4 +417,98 @@ contract DBPreceptPQWalletTest is Test {
         vm.expectRevert(DBPreceptPermitRegistry.AssetMismatch.selector);
         wallet.executePermittedSpend(nonce, spender, recipient, nativePol, 1 ether);
     }
+
+    /// @notice TMerlini's question, part 1 (validated case): the same WOTS+ key signs
+    /// two DIFFERENT spend ops. The first validates and rotates the key; the second
+    /// must be rejected on-chain. This is the "second is rejected" half of the answer.
+    function test_18_TwoDifferentSpendOpsSameKeySecondRejected() public {
+        vm.prank(issuer);
+        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+
+        // Op A: spend 200 USDC, signed with sk0.
+        bytes memory execCallA = abi.encodeCall(
+            DBPreceptPQWallet.executePermittedSpend,
+            (nonce, spender, recipient, address(usdc), 200 * 10 ** 6)
+        );
+        bytes32 hashA = keccak256(abi.encode(execCallA, block.chainid, 1));
+        bytes memory sigA = _signWots(sk0, hashA);
+        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1));
+
+        vm.prank(entryPointAddr);
+        assertEq(wallet.validateUserOp(opA, hashA, 0), 0);
+        vm.prank(entryPointAddr);
+        wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 200 * 10 ** 6);
+        assertEq(wallet.currentWotsPkHash(), pkHash1);
+        assertEq(wallet.wotsIndex(), 1);
+
+        // Op B: a DIFFERENT spend (50 USDC) signed with the SAME key sk0.
+        bytes memory execCallB = abi.encodeCall(
+            DBPreceptPQWallet.executePermittedSpend,
+            (nonce, spender, recipient, address(usdc), 50 * 10 ** 6)
+        );
+        bytes32 hashB = keccak256(abi.encode(execCallB, block.chainid, 1));
+        bytes memory sigB = _signWots(sk0, hashB);
+        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2));
+
+        vm.prank(entryPointAddr);
+        assertEq(wallet.validateUserOp(opB, hashB, 0), 1);
+        assertEq(wallet.currentWotsPkHash(), pkHash1);
+        assertEq(wallet.wotsIndex(), 1);
+        assertEq(registry.remaining(nonce), 300 * 10 ** 6);
+    }
+
+    /// @notice TMerlini's question, part 2 (mempool case): op A is signed but NEVER
+    /// validated (dropped / stuck in the mempool), then the same key signs a different
+    /// op B. The contract cannot see the off-chain double-sign, so op B validates.
+    /// Op A is then rejected only because the key has rotated. The protection for
+    /// this window is the signer rule, not the contract: never sign a second message
+    /// with a key that has already signed a broadcast op; resubmit the identical op
+    /// instead, or use replaceStuckOperation once an op has validated.
+    function test_19_OffChainDoubleSignIsNotVisibleToContract() public {
+        vm.prank(issuer);
+        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+
+        bytes memory execCallA = abi.encodeCall(
+            DBPreceptPQWallet.executePermittedSpend,
+            (nonce, spender, recipient, address(usdc), 200 * 10 ** 6)
+        );
+        bytes32 hashA = keccak256(abi.encode(execCallA, block.chainid, 1));
+        bytes memory sigA = _signWots(sk0, hashA);
+
+        // Op B: different spend, same key sk0, signed while op A is still unvalidated.
+        bytes memory execCallB = abi.encodeCall(
+            DBPreceptPQWallet.executePermittedSpend,
+            (nonce, spender, recipient, address(usdc), 50 * 10 ** 6)
+        );
+        bytes32 hashB = keccak256(abi.encode(execCallB, block.chainid, 1));
+        bytes memory sigB = _signWots(sk0, hashB);
+        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2));
+
+        // The contract has no record of op A, so op B validates (gap, by design).
+        vm.prank(entryPointAddr);
+        assertEq(wallet.validateUserOp(opB, hashB, 0), 0);
+        assertEq(wallet.currentWotsPkHash(), pkHash2);
+
+        // Op A is now rejected only because the key rotated away from sk0.
+        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1));
+        vm.prank(entryPointAddr);
+        assertEq(wallet.validateUserOp(opA, hashA, 0), 1);
+    }
+
+    /// @notice The recovery path only rescues a VALIDATED-but-stuck op: it requires a
+    /// pending digest, which only validateUserOp sets. A key whose signature was
+    /// broadcast but never validated has no on-chain escape hatch — another reason
+    /// the signer must never re-sign with it.
+    function test_20_RecoveryCannotClearNeverValidatedOp() public {
+        // The op's hash is signed off-chain in the real scenario; on-chain state
+        // never sees it, so the wallet records no pending digest.
+        // (Deliberately never validated.)
+        assertEq(wallet.pendingOperationDigest(), bytes32(0));
+
+        vm.expectRevert(DBPreceptPQWallet.NoPendingOperation.selector);
+        wallet.replaceStuckOperation(recoverySecret, pkHash2);
+
+        assertEq(wallet.currentWotsPkHash(), pkHash0);
+        assertEq(wallet.wotsIndex(), 0);
+    }
 }
