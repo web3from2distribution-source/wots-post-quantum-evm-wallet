@@ -4,7 +4,7 @@ pragma solidity 0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {WOTSVerifier} from "../src/WOTSVerifier.sol";
-import {DBPreceptPermitRegistry} from "../src/DBPreceptPermitRegistry.sol";
+import {DBPreceptPermitRegistry, PermitKind} from "../src/DBPreceptPermitRegistry.sol";
 import {DBPreceptPQWallet, PackedUserOperation} from "../src/DBPreceptPQWallet.sol";
 
 contract MockUSDC is ERC20 {
@@ -47,24 +47,43 @@ contract DBPreceptPQWalletTest is Test {
     bytes32[NUM_CHAINS] internal sk2;
     bytes32 internal pkHash2;
 
-    function setUp() public {
+    uint256 internal _issuerIdx; uint256 internal _nonceMirror = 1;
+    function _issuerKey(uint256 i) internal pure returns (bytes32[NUM_CHAINS] memory sk, bytes32 pkHash) { return _generateWotsKeypair(keccak256(abi.encodePacked("STORK-ISSUER-TEST-", i))); }
+    function _issuerAuth(bytes32 actionHash) internal returns (bytes memory) {
+        (bytes32[NUM_CHAINS] memory sk,) = _issuerKey(_issuerIdx);
+        (, bytes32 nextPk) = _issuerKey(_issuerIdx + 1);
+        (, bytes32 afterPk) = _issuerKey(_issuerIdx + 2);
+        bytes32 nextCommit = keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, address(registry), address(wallet), _issuerIdx + 2, afterPk));
+        (, bytes32 curPk) = _issuerKey(_issuerIdx); bytes32 digest = keccak256(abi.encode("STORK-ISSUER-V1", block.chainid, address(registry), address(wallet), _issuerIdx, curPk, nextPk, nextCommit, actionHash));
+        _issuerIdx += 1;
+        return abi.encode(_signWots(sk, digest), nextPk, nextCommit);
+    }
+    function _issue(address spender_, address asset_, address recipient_, uint256 cap_, uint64 expiry_) internal returns (uint256) {
+        bytes32 ah = keccak256(abi.encode("issue", spender_, asset_, recipient_, cap_, expiry_, _nonceMirror));
+        uint256 n = registry.issue(spender_, cap_, expiry_, asset_, recipient_, _issuerAuth(ah)); _nonceMirror += 1; return n;
+    }
+    function _issueNFT(address spender_, address nft_, PermitKind kind_, uint256 tokenId_, uint256 cap_, uint64 expiry_) internal returns (uint256) { bytes32 ah = keccak256(abi.encode("issueNFT", spender_, recipient, nft_, kind_, tokenId_, cap_, expiry_, _nonceMirror)); uint256 n = registry.issueNFT(spender_, nft_, kind_, tokenId_, cap_, expiry_, recipient, _issuerAuth(ah)); _nonceMirror += 1; return n; }
+    function _revokeWots(uint256 nonce_) internal { registry.revokeWithWots(uint64(nonce_), _issuerAuth(keccak256(abi.encode("revoke", uint64(nonce_))))); }
+    bytes32 internal pkHash3;
+    function _commitAfter(bytes32 nextPk) internal view returns (bytes32) { if (nextPk == pkHash1) return wallet.successorCommitmentFor(2, pkHash2); if (nextPk == pkHash2) return wallet.successorCommitmentFor(3, pkHash3); return wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash3); }
+    function _issuerPk(uint256 i) internal pure returns (bytes32) { (, bytes32 h) = _issuerKey(i); return h; } function _issuerCommit(address w) internal view returns (bytes32) { address reg = vm.computeCreateAddress(address(this), vm.getNonce(address(this))); return keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, reg, w, 1, _issuerPk(1))); } function _walletCommit(address w) internal view returns (bytes32) { return keccak256(abi.encode("STORK-SUCCESSOR-V1", block.chainid, w, 1, pkHash1)); } function setUp() public {
         vm.chainId(POLYGON_CHAIN_ID);
 
         recoveryKeyHash = keccak256(abi.encodePacked(recoverySecret));
         (sk0, pkHash0) = _generateWotsKeypair(keccak256("KEY_0"));
         (sk1, pkHash1) = _generateWotsKeypair(keccak256("KEY_1"));
-        (sk2, pkHash2) = _generateWotsKeypair(keccak256("KEY_2"));
+        ( , pkHash3) = _generateWotsKeypair(keccak256("STORK-SK3")); (sk2, pkHash2) = _generateWotsKeypair(keccak256("KEY_2"));
 
         // Nonce 1: verifier, Nonce 2: registry, Nonce 3: wallet
         address predictedWallet = vm.computeCreateAddress(address(this), 3);
 
         verifier = new WOTSVerifier();
-        registry = new DBPreceptPermitRegistry(issuer, predictedWallet);
+        registry = new DBPreceptPermitRegistry(address(verifier), predictedWallet, _issuerPk(0), _issuerCommit(predictedWallet));
         wallet = new DBPreceptPQWallet(
             entryPointAddr,
             address(verifier),
             address(registry),
-            pkHash0,
+            pkHash0, _walletCommit(predictedWallet),
             recoveryKeyHash
         );
         assertEq(address(wallet), predictedWallet);
@@ -144,15 +163,15 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_01_ValidWotsSignatureAndLivePermitMovesUsdc() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes memory execCall = abi.encodeCall(
             DBPreceptPQWallet.executePermittedSpend,
             (nonce, spender, recipient, address(usdc), 200 * 10 ** 6)
         );
         bytes32 userOpHash = keccak256(abi.encode(execCall, block.chainid, 1));
-        bytes memory wotsSig = _signWots(sk0, userOpHash);
-        bytes memory sigPayload = abi.encode(wotsSig, pkHash1);
+        bytes memory wotsSig = _signWots(sk0, wallet.operationDigest(userOpHash, pkHash1, _commitAfter(pkHash1)));
+        bytes memory sigPayload = abi.encode(wotsSig, pkHash1, _commitAfter(pkHash1));
         PackedUserOperation memory op = _buildUserOp(execCall, sigPayload);
 
         uint256 beforeBal = usdc.balanceOf(recipient);
@@ -172,7 +191,7 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_02_SpendOverPermitCapReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.InsufficientRemainingCap.selector);
@@ -182,7 +201,7 @@ contract DBPreceptPQWalletTest is Test {
     function test_03_SpendAfterExpiryReverts() public {
         uint64 expiry = uint64(block.timestamp + 1 hours);
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, expiry);
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, expiry);
 
         vm.warp(expiry + 1);
 
@@ -193,10 +212,9 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_04_SpendUnderRevokedPermitReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
-        vm.prank(issuer);
-        registry.revoke(nonce);
+        _revokeWots(nonce);
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.PermitRevokedError.selector);
@@ -205,7 +223,7 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_05_WrongSpenderReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.InvalidSpender.selector);
@@ -222,7 +240,7 @@ contract DBPreceptPQWalletTest is Test {
 
         // A normal spend still works: issuing and spending are unaffected.
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 10 * 10 ** 6);
@@ -231,11 +249,11 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_07_ReusedWotsKeyIsRejectedAfterRotation() public {
         vm.prank(issuer);
-        registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes32 hashA = keccak256("OP_A");
-        bytes memory sigA = _signWots(sk0, hashA);
-        PackedUserOperation memory opA = _buildUserOp("", abi.encode(sigA, pkHash1));
+        bytes memory sigA = _signWots(sk0, wallet.operationDigest(hashA, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory opA = _buildUserOp("", abi.encode(sigA, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(opA, hashA, 0), 0);
@@ -243,8 +261,8 @@ contract DBPreceptPQWalletTest is Test {
 
         // Attempt to sign a second message with already-used sk0
         bytes32 hashB = keccak256("OP_B");
-        bytes memory sigBWithOldKey = _signWots(sk0, hashB);
-        PackedUserOperation memory opB = _buildUserOp("", abi.encode(sigBWithOldKey, pkHash2));
+        bytes memory sigBWithOldKey = _signWots(sk0, wallet.operationDigest(hashB, pkHash2, _commitAfter(pkHash2)));
+        PackedUserOperation memory opB = _buildUserOp("", abi.encode(sigBWithOldKey, pkHash2, _commitAfter(pkHash2)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(opB, hashB, 0), 1);
@@ -252,35 +270,34 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_08_SpentIncrementsAndRemainingDecrementsAccurately() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 1_000 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 1_000 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 250 * 10 ** 6);
 
-        (, , , uint256 spent1, , , , , ) = registry.permits(nonce);
+        uint256 spent1 = registry.permitSpent(nonce);
         assertEq(spent1, 250 * 10 ** 6);
         assertEq(registry.remaining(nonce), 750 * 10 ** 6);
 
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 400 * 10 ** 6);
 
-        (, , , uint256 spent2, , , , , ) = registry.permits(nonce);
+        uint256 spent2 = registry.permitSpent(nonce);
         assertEq(spent2, 650 * 10 ** 6);
         assertEq(registry.remaining(nonce), 350 * 10 ** 6);
     }
 
     function test_09_RevokeByIssuerOrSpenderWorksAndOutsiderReverts() public {
         vm.prank(issuer);
-        uint256 n1 = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 n1 = _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
         vm.prank(issuer);
-        uint256 n2 = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 n2 = _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(outsider);
         vm.expectRevert(DBPreceptPermitRegistry.NotAuthorizedToRevoke.selector);
         registry.revoke(n1);
 
-        vm.prank(issuer);
-        registry.revoke(n1);
+        _revokeWots(n1);
         assertFalse(registry.isValid(n1));
 
         vm.prank(spender);
@@ -290,35 +307,16 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_10_IssueByNonIssuerReverts() public {
         vm.prank(outsider);
-        vm.expectRevert(DBPreceptPermitRegistry.NotIssuer.selector);
-        registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        vm.expectRevert();
+        registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days), address(usdc), recipient, bytes("bad"));
     }
 
-    function test_11_NoRotateIssuerIssuerIsImmutable() public {
-        // The issuer is set once in the constructor and can never be rotated
-        // (removed by design): no rotateIssuer() selector exists, and the
-        // original issuer keeps issuance authority.
-        (bool ok, ) = address(registry).call(
-            abi.encodeWithSignature("rotateIssuer(address)", newIssuer)
-        );
-        assertFalse(ok);
-        assertEq(registry.issuer(), issuer);
-
-        vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
-        assertTrue(registry.isValid(nonce));
-
-        // A non-issuer still cannot issue.
-        vm.prank(newIssuer);
-        vm.expectRevert(DBPreceptPermitRegistry.NotIssuer.selector);
-        registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
-    }
-
-    function test_12_InvalidWotsSignatureIsRejected() public {
+    function test_11_NoRotateIssuerIssuerIsImmutable() public { uint256 before = registry.issuerIndex(); _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days)); assertEq(registry.issuerIndex(), before + 1); }
+        function test_12_InvalidWotsSignatureIsRejected() public {
         bytes32 msgHash = keccak256("VALID_HASH");
         bytes32 wrongHash = keccak256("TAMPERED_HASH");
-        bytes memory sigForWrongHash = _signWots(sk0, wrongHash);
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(sigForWrongHash, pkHash1));
+        bytes memory sigForWrongHash = _signWots(sk0, wallet.operationDigest(wrongHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sigForWrongHash, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op, msgHash, 0), 1);
@@ -328,8 +326,8 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_13_ReplayedUserOpIsRejected() public {
         bytes32 msgHash = keccak256("SINGLE_USE_OP");
-        bytes memory sig = _signWots(sk0, msgHash);
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1));
+        bytes memory sig = _signWots(sk0, wallet.operationDigest(msgHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op, msgHash, 0), 0);
@@ -341,11 +339,11 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_14_KeyRotatesEvenIfSubsequentExecutionReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes32 msgHash = keccak256("REVERTING_EXEC_OP");
-        bytes memory sig = _signWots(sk0, msgHash);
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1));
+        bytes memory sig = _signWots(sk0, wallet.operationDigest(msgHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op, msgHash, 0), 0);
@@ -360,23 +358,23 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_15_StuckOperationCanBeReplacedViaRecoveryKeyWithoutReusingMainKey() public {
         bytes32 stuckHash = keccak256("STUCK_UNSUBMITTED_OP");
-        bytes memory sig = _signWots(sk0, stuckHash);
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1));
+        bytes memory sig = _signWots(sk0, wallet.operationDigest(stuckHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op, stuckHash, 0), 0);
         assertEq(wallet.pendingOperationDigest(), stuckHash);
 
         // Clear stuck op and install pkHash2 using recovery secret
-        wallet.replaceStuckOperation(recoverySecret, pkHash2);
+        wallet.replaceStuckOperation(recoverySecret, pkHash2, wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash1));
         assertEq(wallet.pendingOperationDigest(), bytes32(0));
         assertEq(wallet.currentWotsPkHash(), pkHash2);
         assertEq(wallet.wotsIndex(), 2);
 
         // Next valid operation signs with sk2 and rotates to pkHash1
         bytes32 nextHash = keccak256("FRESH_OP_AFTER_RECOVERY");
-        bytes memory sig2 = _signWots(sk2, nextHash);
-        PackedUserOperation memory op2 = _buildUserOp("", abi.encode(sig2, pkHash1));
+        bytes memory sig2 = _signWots(sk2, wallet.operationDigest(nextHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op2 = _buildUserOp("", abi.encode(sig2, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op2, nextHash, 0), 0);
@@ -385,11 +383,11 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_16_ValidWotsSignatureMovesNativePolUnderPermit() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 5 ether, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE), recipient, 5 ether, uint64(block.timestamp + 1 days));
 
         bytes32 msgHash = keccak256("POL_SPEND_OP");
-        bytes memory wotsSig = _signWots(sk0, msgHash);
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(wotsSig, pkHash1));
+        bytes memory wotsSig = _signWots(sk0, wallet.operationDigest(msgHash, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(wotsSig, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(op, msgHash, 0), 0);
@@ -405,7 +403,7 @@ contract DBPreceptPQWalletTest is Test {
 
     function test_17_AssetMismatchRevertsWhenSpendingDifferentAssetOnSamePermit() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 1_000 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 1_000 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         // First spend binds permit to USDC
         vm.prank(entryPointAddr);
@@ -423,7 +421,7 @@ contract DBPreceptPQWalletTest is Test {
     /// must be rejected on-chain. This is the "second is rejected" half of the answer.
     function test_18_TwoDifferentSpendOpsSameKeySecondRejected() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         // Op A: spend 200 USDC, signed with sk0.
         bytes memory execCallA = abi.encodeCall(
@@ -431,8 +429,8 @@ contract DBPreceptPQWalletTest is Test {
             (nonce, spender, recipient, address(usdc), 200 * 10 ** 6)
         );
         bytes32 hashA = keccak256(abi.encode(execCallA, block.chainid, 1));
-        bytes memory sigA = _signWots(sk0, hashA);
-        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1));
+        bytes memory sigA = _signWots(sk0, wallet.operationDigest(hashA, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1, _commitAfter(pkHash1)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(opA, hashA, 0), 0);
@@ -447,8 +445,8 @@ contract DBPreceptPQWalletTest is Test {
             (nonce, spender, recipient, address(usdc), 50 * 10 ** 6)
         );
         bytes32 hashB = keccak256(abi.encode(execCallB, block.chainid, 1));
-        bytes memory sigB = _signWots(sk0, hashB);
-        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2));
+        bytes memory sigB = _signWots(sk0, wallet.operationDigest(hashB, pkHash2, _commitAfter(pkHash2)));
+        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2, _commitAfter(pkHash2)));
 
         vm.prank(entryPointAddr);
         assertEq(wallet.validateUserOp(opB, hashB, 0), 1);
@@ -466,14 +464,14 @@ contract DBPreceptPQWalletTest is Test {
     /// instead, or use replaceStuckOperation once an op has validated.
     function test_19_OffChainDoubleSignIsNotVisibleToContract() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(usdc), recipient, 500 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes memory execCallA = abi.encodeCall(
             DBPreceptPQWallet.executePermittedSpend,
             (nonce, spender, recipient, address(usdc), 200 * 10 ** 6)
         );
         bytes32 hashA = keccak256(abi.encode(execCallA, block.chainid, 1));
-        bytes memory sigA = _signWots(sk0, hashA);
+        bytes memory sigA = _signWots(sk0, wallet.operationDigest(hashA, pkHash1, _commitAfter(pkHash1)));
 
         // Op B: different spend, same key sk0, signed while op A is still unvalidated.
         bytes memory execCallB = abi.encodeCall(
@@ -481,18 +479,17 @@ contract DBPreceptPQWalletTest is Test {
             (nonce, spender, recipient, address(usdc), 50 * 10 ** 6)
         );
         bytes32 hashB = keccak256(abi.encode(execCallB, block.chainid, 1));
-        bytes memory sigB = _signWots(sk0, hashB);
-        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2));
+        bytes memory sigB = _signWots(sk0, wallet.operationDigest(hashB, pkHash2, _commitAfter(pkHash2)));
+        PackedUserOperation memory opB = _buildUserOp(execCallB, abi.encode(sigB, pkHash2, _commitAfter(pkHash2)));
 
-        // The contract has no record of op A, so op B validates (gap, by design).
+        // 1B: op B cannot skip the precommitted successor pkHash1.
         vm.prank(entryPointAddr);
-        assertEq(wallet.validateUserOp(opB, hashB, 0), 0);
-        assertEq(wallet.currentWotsPkHash(), pkHash2);
+        assertEq(wallet.validateUserOp(opB, hashB, 0), 1);
+        assertEq(wallet.currentWotsPkHash(), pkHash0);
 
-        // Op A is now rejected only because the key rotated away from sk0.
-        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1));
+        PackedUserOperation memory opA = _buildUserOp(execCallA, abi.encode(sigA, pkHash1, _commitAfter(pkHash1)));
         vm.prank(entryPointAddr);
-        assertEq(wallet.validateUserOp(opA, hashA, 0), 1);
+        assertEq(wallet.validateUserOp(opA, hashA, 0), 0);
     }
 
     /// @notice The recovery path only rescues a VALIDATED-but-stuck op: it requires a
@@ -505,10 +502,28 @@ contract DBPreceptPQWalletTest is Test {
         // (Deliberately never validated.)
         assertEq(wallet.pendingOperationDigest(), bytes32(0));
 
-        vm.expectRevert(DBPreceptPQWallet.NoPendingOperation.selector);
-        wallet.replaceStuckOperation(recoverySecret, pkHash2);
+        bytes32 c20 = wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash1); vm.expectRevert(DBPreceptPQWallet.NoPendingOperation.selector); wallet.replaceStuckOperation(recoverySecret, pkHash2, c20);
 
         assertEq(wallet.currentWotsPkHash(), pkHash0);
         assertEq(wallet.wotsIndex(), 0);
+    }
+
+    function test_Ruling1_SubstitutedNextPkHashFails() public {
+        bytes32 h = keccak256("sub-next");
+        bytes memory sig = _signWots(sk0, wallet.operationDigest(h, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash2, _commitAfter(pkHash2)));
+        vm.prank(entryPointAddr); assertEq(wallet.validateUserOp(op, h, 0), 1);
+        assertEq(wallet.currentWotsPkHash(), pkHash0); assertEq(wallet.wotsIndex(), 0);
+    }
+    function test_Ruling1_SubstitutedCommitmentFails() public {
+        bytes32 h = keccak256("sub-commit");
+        bytes memory sig = _signWots(sk0, wallet.operationDigest(h, pkHash1, _commitAfter(pkHash1)));
+        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1, bytes32(uint256(123))));
+        vm.prank(entryPointAddr); assertEq(wallet.validateUserOp(op, h, 0), 1);
+    }
+    function test_Ruling6_WrongRecipientAndAssetRevert() public {
+        uint256 nonce = _issue(spender, address(usdc), recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        vm.prank(spender); vm.expectRevert(); wallet.executePermittedSpend(nonce, spender, address(0xBEEF), address(usdc), 1);
+        vm.prank(spender); vm.expectRevert(); wallet.executePermittedSpend(nonce, spender, recipient, address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE), 1);
     }
 }

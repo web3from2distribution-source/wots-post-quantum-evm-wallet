@@ -17,13 +17,13 @@ enum PermitKind {
  * @notice Enforces DBPrecept Standard permits for a wallet.
  *
  * Asset Binding Design (Option A — Bound Asset on Permit):
- * Each `Permit` records a `boundAsset` address. When a permit is first used via `usePermit(...)`,
- * `boundAsset` is locked to `asset`. Any subsequent `usePermit(...)` call with a different `asset`
+ * Each `Permit` records a `asset` address. When a permit is first used via `usePermit(...)`,
+ * `asset` is locked to `asset`. Any subsequent `usePermit(...)` call with a different `asset`
  * reverts with `AssetMismatch()`, ensuring a permit used for one asset (e.g., USDC) can never be
  * spent as another asset (e.g., POL).
  *
  * NFT permits (issued via `issueNFT`): a tokenId is meaningless without its
- * contract, so an NFT permit pins BOTH the NFT contract (`boundAsset`) and the
+ * contract, so an NFT permit pins BOTH the NFT contract (`asset`) and the
  * `tokenId` at issuance — stricter than the fungible first-use binding, and
  * deliberate: it prevents the named spender from using the permit on a
  * different collection's token that happens to share the same tokenId.
@@ -43,13 +43,14 @@ enum PermitKind {
  * input only; the USDC actually received is floored by a user-supplied
  * `minUsdcOut` enforced on-chain by the router.
  */
+import {WOTSVerifier} from "./WOTSVerifier.sol";
 contract DBPreceptPermitRegistry {
     address public constant NATIVE_POL = address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE);
     address public constant USDC_POLYGON = address(0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359);
 
     struct Permit {
-        address spender;
-        address boundAsset;
+        address spender; address recipient; bytes32 recipientHash;
+        address asset;
         uint256 cap;
         uint256 spent;
         uint64 expiry;
@@ -59,7 +60,11 @@ contract DBPreceptPermitRegistry {
         uint256 tokenId;
     }
 
-    address public immutable issuer;
+    WOTSVerifier public immutable verifier;
+    bytes32 public issuerPkHash; bytes32 public issuerSuccessorCommitment; uint256 public issuerIndex; bytes32 public lastIssuerDigest;
+    mapping(bytes32 => bool) public usedIssuerDigest;
+    event IssuerRotated(uint256 indexed newIndex, bytes32 newPkHash, bytes32 successorCommitment, bytes32 digest);
+    error BadIssuerAuth(); error RecipientMismatch();
     address public immutable wallet;
     uint256 public nextNonce;
 
@@ -107,33 +112,37 @@ contract DBPreceptPermitRegistry {
     error TokenIdMismatch();
     error InvalidCapForERC721();
 
-    modifier onlyIssuer() {
-        if (msg.sender != issuer) revert NotIssuer();
-        _;
-    }
+    
 
     modifier onlyWallet() {
         if (msg.sender != wallet) revert NotWallet();
         _;
     }
 
-    constructor(address initialIssuer, address walletAddress) {
-        if (initialIssuer == address(0) || walletAddress == address(0)) revert ZeroAddress();
-        issuer = initialIssuer;
-        wallet = walletAddress;
-        nextNonce = 1;
-    }
+    constructor(address _verifier, address _wallet, bytes32 _issuerPkHash, bytes32 _issuerSuccessorCommitment) { if (_verifier==address(0)||_wallet==address(0)||_issuerPkHash==bytes32(0)||_issuerSuccessorCommitment==bytes32(0)) revert ZeroAddress(); verifier=WOTSVerifier(_verifier); wallet=_wallet; issuerPkHash=_issuerPkHash; issuerSuccessorCommitment=_issuerSuccessorCommitment; nextNonce=1; }
 
     /**
      * @notice Issues a new bounded, expiring, revocable permit. Issuer only.
      * @dev Fungible permits only (POL / ERC-20). The asset binds on first use.
      */
+    function issuerSuccessorCommitmentFor(uint256 index, bytes32 pkHash) public view returns (bytes32) { return keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, address(this), wallet, index, pkHash)); }
+    function issuerDigest(bytes32 actionHash, bytes32 nextPkHash, bytes32 nextCommitment) public view returns (bytes32) { return keccak256(abi.encode("STORK-ISSUER-V1", block.chainid, address(this), wallet, issuerIndex, issuerPkHash, nextPkHash, nextCommitment, actionHash)); }
+    function issuerSyncState() external view returns (uint256, bytes32, bytes32, bytes32) { return (issuerIndex, issuerPkHash, issuerSuccessorCommitment, lastIssuerDigest); }
+    function _authorizeIssuer(bytes32 actionHash, bytes calldata auth) internal {
+        (bytes memory sig, bytes32 nextPkHash, bytes32 nextCommitment) = abi.decode(auth, (bytes, bytes32, bytes32));
+        if (nextPkHash == bytes32(0) || nextCommitment == bytes32(0)) revert BadIssuerAuth();
+        if (issuerSuccessorCommitmentFor(issuerIndex + 1, nextPkHash) != issuerSuccessorCommitment) revert BadIssuerAuth();
+        bytes32 digest = issuerDigest(actionHash, nextPkHash, nextCommitment);
+        if (usedIssuerDigest[digest] || !verifier.verify(digest, sig, issuerPkHash)) revert BadIssuerAuth();
+        usedIssuerDigest[digest] = true; lastIssuerDigest = digest; issuerPkHash = nextPkHash; issuerSuccessorCommitment = nextCommitment; issuerIndex += 1;
+        emit IssuerRotated(issuerIndex, issuerPkHash, issuerSuccessorCommitment, digest);
+    }
     function issue(
         address spender,
         uint256 cap,
         uint64 expiry
-    ) external onlyIssuer returns (uint256 nonce) {
-        if (spender == address(0)) revert ZeroAddress();
+    , address asset_, address recipient, bytes calldata issuerAuth) external returns (uint256 nonce) { if (spender == address(0) || recipient == address(0) || asset_ == address(0)) revert ZeroAddress(); if (cap == 0) revert ZeroCap(); if (expiry <= block.timestamp) revert ExpiredTimestamp(); _authorizeIssuer(keccak256(abi.encode("issue", spender, asset_, recipient, cap, expiry, nextNonce)), issuerAuth); 
+        if (spender == address(0) || recipient == address(0) || asset_ == address(0)) revert ZeroAddress();
         if (cap == 0) revert ZeroCap();
         if (expiry <= block.timestamp) revert ExpiredTimestamp();
 
@@ -143,8 +152,8 @@ contract DBPreceptPermitRegistry {
         }
 
         permits[nonce] = Permit({
-            spender: spender,
-            boundAsset: address(0),
+            spender: spender, recipient: recipient, recipientHash: bytes32(uint256(uint160(recipient))),
+            asset: asset_,
             cap: cap,
             spent: 0,
             expiry: expiry,
@@ -169,8 +178,8 @@ contract DBPreceptPermitRegistry {
         uint256 tokenId,
         uint256 cap,
         uint64 expiry
-    ) external onlyIssuer returns (uint256 nonce) {
-        if (spender == address(0) || nftContract == address(0)) revert ZeroAddress();
+    , address recipient, bytes calldata issuerAuth) external returns (uint256 nonce) { _authorizeIssuer(keccak256(abi.encode("issueNFT", spender, recipient, nftContract, kind, tokenId, cap, expiry, nextNonce)), issuerAuth); 
+        if (spender == address(0) || nftContract == address(0) || recipient == address(0)) revert ZeroAddress();
         if (kind == PermitKind.Fungible) revert InvalidPermitKind();
         if (cap == 0) revert ZeroCap();
         if (kind == PermitKind.ERC721 && cap != 1) revert InvalidCapForERC721();
@@ -182,8 +191,8 @@ contract DBPreceptPermitRegistry {
         }
 
         permits[nonce] = Permit({
-            spender: spender,
-            boundAsset: nftContract,
+            spender: spender, recipient: recipient, recipientHash: bytes32(uint256(uint160(recipient))),
+            asset: nftContract,
             cap: cap,
             spent: 0,
             expiry: expiry,
@@ -199,10 +208,10 @@ contract DBPreceptPermitRegistry {
     /**
      * @notice Permanently revokes a permit. Callable by current issuer or the permit's named spender.
      */
-    function revoke(uint256 nonce) external {
+    function permitSpent(uint256 nonce) external view returns (uint256) { return permits[nonce].spent; } function revokeWithWots(uint256 nonce, bytes calldata issuerAuth) external { _authorizeIssuer(keccak256(abi.encode("revoke", uint64(nonce))), issuerAuth); Permit storage p = permits[nonce]; if (p.nonce == 0) revert PermitNotFound(); p.revoked = true; emit PermitRevoked(nonce, msg.sender); } function revoke(uint256 nonce) external {
         Permit storage p = permits[nonce];
         if (p.nonce == 0) revert PermitNotFound();
-        if (msg.sender != issuer && msg.sender != p.spender) revert NotAuthorizedToRevoke();
+        if (msg.sender != p.spender) revert NotAuthorizedToRevoke();
 
         p.revoked = true;
         emit PermitRevoked(nonce, msg.sender);
@@ -217,7 +226,7 @@ contract DBPreceptPermitRegistry {
     function _consumePermit(
         uint256 nonce,
         address callerSpender,
-        address asset,
+        address asset, bytes32 recipientHash,
         uint256 amount
     ) internal returns (Permit storage p) {
         p = permits[nonce];
@@ -226,12 +235,7 @@ contract DBPreceptPermitRegistry {
         if (block.timestamp > p.expiry) revert PermitExpiredError();
         if (callerSpender != p.spender) revert InvalidSpender();
 
-        if (p.boundAsset == address(0)) {
-            p.boundAsset = asset;
-            emit PermitAssetBound(nonce, asset);
-        } else if (p.boundAsset != asset) {
-            revert AssetMismatch();
-        }
+        if (p.asset != asset) revert AssetMismatch(); if (recipientHash != bytes32(0) && p.recipientHash != recipientHash) revert RecipientMismatch();
 
         uint256 rem = p.cap - p.spent;
         if (amount > rem) revert InsufficientRemainingCap();
@@ -250,13 +254,13 @@ contract DBPreceptPermitRegistry {
         address asset,
         uint256 amount
     ) external onlyWallet {
-        if (recipient == address(0) || asset == address(0)) revert ZeroAddress();
+        if (recipient == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroCap();
 
         // Fungible spends only: an NFT permit cannot be spent as tokens.
         if (permits[nonce].kind != PermitKind.Fungible) revert InvalidPermitKind();
 
-        Permit storage p = _consumePermit(nonce, callerSpender, asset, amount);
+        Permit storage p = _consumePermit(nonce, callerSpender, asset, bytes32(uint256(uint160(recipient))), amount);
 
         emit PermitUsed(nonce, callerSpender, recipient, asset, amount, p.cap - p.spent);
 
@@ -287,7 +291,7 @@ contract DBPreceptPermitRegistry {
         if (p.kind != kind) revert InvalidPermitKind();
         if (p.tokenId != tokenId) revert TokenIdMismatch();
 
-        _consumePermit(nonce, callerSpender, nftContract, amount);
+        _consumePermit(nonce, callerSpender, nftContract, bytes32(uint256(uint160(recipient))), amount);
 
         emit PermitUsed(nonce, callerSpender, recipient, nftContract, amount, p.cap - p.spent);
 
@@ -319,7 +323,7 @@ contract DBPreceptPermitRegistry {
         if (p.nonce == 0) revert PermitNotFound();
         if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
 
-        _consumePermit(nonce, callerSpender, USDC_POLYGON, amount);
+        _consumePermit(nonce, callerSpender, USDC_POLYGON, mintRecipient, amount);
 
         address destinationRecipient = address(uint160(uint256(mintRecipient)));
         emit PermitUsed(
@@ -350,7 +354,7 @@ contract DBPreceptPermitRegistry {
         if (p.nonce == 0) revert PermitNotFound();
         if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
 
-        _consumePermit(nonce, callerSpender, NATIVE_POL, polAmount);
+        _consumePermit(nonce, callerSpender, NATIVE_POL, bytes32(0), polAmount);
 
         emit PermitUsed(
             nonce, callerSpender, wallet, NATIVE_POL, polAmount, p.cap - p.spent
@@ -385,7 +389,7 @@ contract DBPreceptPermitRegistry {
         if (p.nonce == 0) revert PermitNotFound();
         if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
 
-        _consumePermit(nonce, callerSpender, NATIVE_POL, polAmount);
+        _consumePermit(nonce, callerSpender, NATIVE_POL, mintRecipient, polAmount);
 
         address destinationRecipient = address(uint160(uint256(mintRecipient)));
         emit PermitUsed(

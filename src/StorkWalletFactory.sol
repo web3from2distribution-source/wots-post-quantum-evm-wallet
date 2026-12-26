@@ -61,9 +61,6 @@ contract StorkWalletFactory {
     address public immutable entryPoint;
     address public immutable wotsVerifier;
 
-    address public owner;
-    uint256 public creationFee; // default 0 — creator pays gas only
-    address public feeRecipient;
 
     uint256 public pairCount;
     address[] public wallets;
@@ -79,35 +76,17 @@ contract StorkWalletFactory {
         address registry,
         bytes32 wotsPkHash
     );
-    event CreationFeeUpdated(uint256 previousFee, uint256 newFee);
-    event FeeRecipientUpdated(address indexed previousRecipient, address indexed newRecipient);
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
-    error OnlyOwner();
     error ZeroAddress();
     error ZeroHash();
     error DuplicateWotsPkHash();
-    error InsufficientFee(uint256 required, uint256 sent);
-    error FeeTransferFailed();
     error RefundFailed();
     error PredictionMismatch(address predicted, address actual);
     error WiringMismatch();
 
-    modifier onlyOwner() {
-        if (msg.sender != owner) revert OnlyOwner();
-        _;
-    }
+    
 
-    constructor(address entryPoint_, address wotsVerifier_, address feeRecipient_) {
-        if (entryPoint_ == address(0) || wotsVerifier_ == address(0) || feeRecipient_ == address(0)) {
-            revert ZeroAddress();
-        }
-        entryPoint = entryPoint_;
-        wotsVerifier = wotsVerifier_;
-        feeRecipient = feeRecipient_;
-        owner = msg.sender;
-        creationFee = 0;
-    }
+    constructor(address entryPoint_, address wotsVerifier_) { if (entryPoint_ == address(0) || wotsVerifier_ == address(0)) revert ZeroAddress(); entryPoint = entryPoint_; wotsVerifier = wotsVerifier_; }
 
     // ------------------------------------------------------------------
     // Prediction helpers
@@ -148,18 +127,17 @@ contract StorkWalletFactory {
      * @param initialWotsPkHash  keccak256 hash of the creator's first WOTS public key (Key 0).
      * @param initialRecoveryKeyHash keccak256(recovery secret). Secrets never go on-chain.
      * @return wallet   The new DBPreceptPQWallet address.
-     * @return registry The new DBPreceptPermitRegistry address (issuer = msg.sender).
+     * @return registry The new DBPreceptPermitRegistry address (WOTS issuer, ruling 2A).
      */
-    function createWallet(bytes32 initialWotsPkHash, bytes32 initialRecoveryKeyHash)
+    function createWallet(bytes32 initialWotsPkHash, bytes32 successorCommitment, bytes32 initialRecoveryKeyHash, bytes32 issuerPkHash, bytes32 issuerSuccessorCommitment)
         external
-        payable
         returns (address wallet, address registry)
     {
         if (initialWotsPkHash == bytes32(0) || initialRecoveryKeyHash == bytes32(0)) {
             revert ZeroHash();
         }
         if (usedWotsPkHash[initialWotsPkHash]) revert DuplicateWotsPkHash();
-        if (msg.value < creationFee) revert InsufficientFee(creationFee, msg.value);
+        
 
         uint256 pairId = pairCount;
         address predictedRegistry = predictRegistryAddress(pairId);
@@ -170,7 +148,7 @@ contract StorkWalletFactory {
         usedWotsPkHash[initialWotsPkHash] = true;
 
         // 1) Registry first, pointed at the PREDICTED wallet address.
-        registry = address(new DBPreceptPermitRegistry(msg.sender, predictedWallet));
+        registry = address(new DBPreceptPermitRegistry(wotsVerifier, predictedWallet, issuerPkHash, issuerSuccessorCommitment));
         if (registry != predictedRegistry) {
             revert PredictionMismatch(predictedRegistry, registry);
         }
@@ -178,7 +156,7 @@ contract StorkWalletFactory {
         // 2) Wallet second, pointed at the REAL registry address.
         wallet = address(
             new DBPreceptPQWallet(
-                entryPoint, wotsVerifier, registry, initialWotsPkHash, initialRecoveryKeyHash
+                entryPoint, wotsVerifier, registry, initialWotsPkHash, successorCommitment, initialRecoveryKeyHash
             )
         );
         if (wallet != predictedWallet) {
@@ -191,22 +169,6 @@ contract StorkWalletFactory {
             address(DBPreceptPQWallet(payable(wallet)).permitRegistry()) != registry
         ) {
             revert WiringMismatch();
-        }
-
-        // 4) Fee handling happens AFTER the deploys, so a failed fee transfer
-        //    reverts the whole creation (no half-created pair, no stuck funds).
-        //    A re-entrant call here cannot succeed: the key hash is already
-        //    marked used, and the factory nonce has already advanced by 2, so
-        //    the re-entrant call's predictions would mismatch and revert.
-        uint256 fee = creationFee;
-        if (fee > 0) {
-            (bool feeOk, ) = payable(feeRecipient).call{value: fee}("");
-            if (!feeOk) revert FeeTransferFailed();
-        }
-        uint256 excess = msg.value - fee;
-        if (excess > 0) {
-            (bool refundOk, ) = payable(msg.sender).call{value: excess}("");
-            if (!refundOk) revert RefundFailed();
         }
 
         wallets.push(wallet);
@@ -225,34 +187,7 @@ contract StorkWalletFactory {
     // ------------------------------------------------------------------
 
     /// @notice Set the creation fee (0 = gas only). Owner only. No fee is set by default.
-    function setCreationFee(uint256 newFee) external onlyOwner {
-        uint256 previous = creationFee;
-        creationFee = newFee;
-        emit CreationFeeUpdated(previous, newFee);
-    }
-
-    /// @notice Change where creation fees go. Owner only.
-    function setFeeRecipient(address newRecipient) external onlyOwner {
-        if (newRecipient == address(0)) revert ZeroAddress();
-        address previous = feeRecipient;
-        feeRecipient = newRecipient;
-        emit FeeRecipientUpdated(previous, newRecipient);
-    }
-
-    /// @notice Transfer factory ownership (e.g. to the Office pay wallet). Owner only.
-    function transferOwnership(address newOwner) external onlyOwner {
-        if (newOwner == address(0)) revert ZeroAddress();
-        address previous = owner;
-        owner = newOwner;
-        emit OwnershipTransferred(previous, newOwner);
-    }
-
-    // ------------------------------------------------------------------
-    // CREATE address math (RLP) — tested against vm.computeCreateAddress
-    // ------------------------------------------------------------------
-
-    /// @notice CREATE address for `deployer` at `nonce`, per the Yellow Paper.
-    function _computeCreateAddress(address deployer, uint256 nonce)
+                function _computeCreateAddress(address deployer, uint256 nonce)
         internal
         pure
         returns (address)

@@ -1,3 +1,5 @@
+> WARNING (8B/3A/10A/11A/12C): Unaudited prototype, test amounts only. The deployed generation predates rulings 1-14/50 and is not ruling-compliant or exact-match verified for real funds. New-generation source in this tree is not deployed. Swap/NFT use is excluded from launch core (NFT custody only). MetaMask may only quick-create/open and pay gas/storage; it is never vault signing issuer or recovery root. See RULINGS_PROOF.md and LOOPHOLES.md.
+
 # DBPrecept Post-Quantum EVM Vault (Polygon — Chain ID 137)
 
 > **Status Notice:** The Stork Wallet factory is **deployed on Polygon mainnet** at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` (2026-12-10), and **three vault pairs have been created through it** (`pairCount` 3, 2026-12-11; the test vault's first withdrawal is done). An earlier-generation pair #0, created by the previous factory, has been live since 2026-12-10 (15:43 PST). This codebase is still an **unaudited prototype** — use **test amounts only**. Do **NOT** hold real funds in these contracts until a formal independent security audit is completed.

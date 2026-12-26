@@ -106,6 +106,74 @@ contract DBPreceptNFTSwapTest is Test {
     bytes32 internal recoveryKeyHash;
     bytes32 internal pkHash0 = keccak256("KEY_0");
 
+    uint256 internal _issuerIdx; uint256 internal _nonceMirror = 1;
+    uint256 internal constant NUM_CHAINS = 67; function _issuerKey(uint256 i) internal pure returns (bytes32[NUM_CHAINS] memory sk, bytes32 pkHash) { return _generateWotsKeypair(keccak256(abi.encodePacked("STORK-ISSUER-TEST-", i))); }
+    function _issuerAuth(bytes32 actionHash) internal returns (bytes memory) {
+        (bytes32[NUM_CHAINS] memory sk,) = _issuerKey(_issuerIdx);
+        (, bytes32 nextPk) = _issuerKey(_issuerIdx + 1);
+        (, bytes32 afterPk) = _issuerKey(_issuerIdx + 2);
+        bytes32 nextCommit = keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, address(registry), address(wallet), _issuerIdx + 2, afterPk));
+        (, bytes32 curPk) = _issuerKey(_issuerIdx); bytes32 digest = keccak256(abi.encode("STORK-ISSUER-V1", block.chainid, address(registry), address(wallet), _issuerIdx, curPk, nextPk, nextCommit, actionHash));
+        _issuerIdx += 1;
+        return abi.encode(_signWots(sk, digest), nextPk, nextCommit);
+    }
+    function _issue(address spender_, address asset_, address recipient_, uint256 cap_, uint64 expiry_) internal returns (uint256) {
+        bytes32 ah = keccak256(abi.encode("issue", spender_, asset_, recipient_, cap_, expiry_, _nonceMirror));
+        uint256 n = registry.issue(spender_, cap_, expiry_, asset_, recipient_, _issuerAuth(ah)); _nonceMirror += 1; return n;
+    }
+    function _issueNFT(address spender_, address nft_, PermitKind kind_, uint256 tokenId_, uint256 cap_, uint64 expiry_) internal returns (uint256) { bytes32 ah = keccak256(abi.encode("issueNFT", spender_, recipient, nft_, kind_, tokenId_, cap_, expiry_, _nonceMirror)); uint256 n = registry.issueNFT(spender_, nft_, kind_, tokenId_, cap_, expiry_, recipient, _issuerAuth(ah)); _nonceMirror += 1; return n; }
+    function _revokeWots(uint256 nonce_) internal { registry.revokeWithWots(uint64(nonce_), _issuerAuth(keccak256(abi.encode("revoke", uint64(nonce_))))); }
+    function _issuerPk(uint256 i) internal pure returns (bytes32) { (, bytes32 h) = _issuerKey(i); return h; } function _issuerCommit(address w) internal view returns (bytes32) { address reg = vm.computeCreateAddress(address(this), vm.getNonce(address(this))); return keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, reg, w, 1, _issuerPk(1))); } function _walletCommit(address w) internal view returns (bytes32) { return keccak256(abi.encode("STORK-SUCCESSOR-V1", block.chainid, w, 1, _issuerPk(99))); }     uint256 internal constant MAX_STEP = 15; uint256 internal constant LEN1 = 64; uint256 internal constant LEN2 = 3; function _generateWotsKeypair(bytes32 seed)
+        internal
+        pure
+        returns (bytes32[NUM_CHAINS] memory sk, bytes32 pkHash)
+    {
+        bytes32[NUM_CHAINS] memory pkTips;
+        for (uint256 i = 0; i < NUM_CHAINS; i++) {
+            bytes32 secretNode = keccak256(abi.encodePacked(seed, i));
+            sk[i] = secretNode;
+            bytes32 cur = secretNode;
+            for (uint256 s = 0; s < MAX_STEP; s++) {
+                cur = keccak256(abi.encodePacked(cur));
+            }
+            pkTips[i] = cur;
+        }
+        pkHash = keccak256(abi.encode(pkTips));
+    }
+
+    function _signWots(bytes32[NUM_CHAINS] memory sk, bytes32 msgHash)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        bytes32[NUM_CHAINS] memory sigChains;
+        uint256[NUM_CHAINS] memory stepsToSign;
+        uint256 checksum = 0;
+
+        for (uint256 i = 0; i < LEN1; i++) {
+            uint256 shift = 252 - (i * 4);
+            uint256 digit = (uint256(msgHash) >> shift) & 0x0f;
+            checksum += (MAX_STEP - digit);
+            stepsToSign[i] = digit;
+        }
+
+        for (uint256 j = 0; j < LEN2; j++) {
+            uint256 cShift = 8 - (j * 4);
+            uint256 cDigit = (checksum >> cShift) & 0x0f;
+            stepsToSign[LEN1 + j] = cDigit;
+        }
+
+        for (uint256 k = 0; k < NUM_CHAINS; k++) {
+            bytes32 cur = sk[k];
+            for (uint256 s = 0; s < stepsToSign[k]; s++) {
+                cur = keccak256(abi.encodePacked(cur));
+            }
+            sigChains[k] = cur;
+        }
+
+        return abi.encode(sigChains);
+    }
+
     function setUp() public {
         vm.chainId(POLYGON_CHAIN_ID);
 
@@ -115,12 +183,12 @@ contract DBPreceptNFTSwapTest is Test {
         address predictedWallet = vm.computeCreateAddress(address(this), 3);
 
         verifier = new WOTSVerifier();
-        registry = new DBPreceptPermitRegistry(issuer, predictedWallet);
+        registry = new DBPreceptPermitRegistry(address(verifier), predictedWallet, _issuerPk(0), _issuerCommit(predictedWallet));
         wallet = new DBPreceptPQWallet(
             entryPointAddr,
             address(verifier),
             address(registry),
-            pkHash0,
+            pkHash0, _walletCommit(predictedWallet),
             recoveryKeyHash
         );
         assertEq(address(wallet), predictedWallet);
@@ -154,7 +222,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFT721SendUnderValidPermit() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -170,7 +238,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFT1155SendUnderValidPermit() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft1155), PermitKind.ERC1155, 5, 100, uint64(block.timestamp + 1 days)
         );
 
@@ -187,7 +255,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFT1155SendRestOfCapThenPermitExhausted() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft1155), PermitKind.ERC1155, 5, 100, uint64(block.timestamp + 1 days)
         );
 
@@ -219,7 +287,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendWrongTokenIdReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -237,7 +305,7 @@ contract DBPreceptNFTSwapTest is Test {
     function test_NFTSendExpiredPermitReverts() public {
         uint64 expiry = uint64(block.timestamp + 1 hours);
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, expiry
         );
 
@@ -253,7 +321,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendWrongKindReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -267,7 +335,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendWrongSpenderReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -280,12 +348,11 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendRevokedPermitReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
-        vm.prank(issuer);
-        registry.revoke(nonce);
+        _revokeWots(nonce);
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.PermitRevokedError.selector);
@@ -296,7 +363,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendOverCapReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft1155), PermitKind.ERC1155, 5, 10, uint64(block.timestamp + 1 days)
         );
 
@@ -311,7 +378,7 @@ contract DBPreceptNFTSwapTest is Test {
         // Permit pins the collection at issuance: a permit for nft721 cannot
         // move a token from nft1155 even if the tokenId matches.
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 5, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -325,7 +392,7 @@ contract DBPreceptNFTSwapTest is Test {
     function test_IssueNFTWithFungibleKindReverts() public {
         vm.prank(issuer);
         vm.expectRevert(DBPreceptPermitRegistry.InvalidPermitKind.selector);
-        registry.issueNFT(
+        _issueNFT(
             spender, address(nft721), PermitKind.Fungible, 1, 1, uint64(block.timestamp + 1 days)
         );
     }
@@ -333,7 +400,7 @@ contract DBPreceptNFTSwapTest is Test {
     function test_IssueNFT721WithCapNotOneReverts() public {
         vm.prank(issuer);
         vm.expectRevert(DBPreceptPermitRegistry.InvalidCapForERC721.selector);
-        registry.issueNFT(
+        _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 2, uint64(block.timestamp + 1 days)
         );
     }
@@ -368,7 +435,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapUnderValidPermit() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes32 destRecipient = _bytes32Addr(recipient);
         uint256 walletBefore = IERC20(USDC_REAL).balanceOf(address(wallet));
@@ -398,7 +465,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapRestOfCapThenPermitExhausted() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         bytes32 destRecipient = _bytes32Addr(recipient);
 
@@ -425,7 +492,7 @@ contract DBPreceptNFTSwapTest is Test {
     function test_SwapExpiredPermitReverts() public {
         uint64 expiry = uint64(block.timestamp + 1 hours);
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, expiry);
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, expiry);
 
         vm.warp(expiry + 1);
 
@@ -436,7 +503,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapWrongSpenderReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.InvalidSpender.selector);
@@ -445,7 +512,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapWithNFTPermitReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -458,7 +525,7 @@ contract DBPreceptNFTSwapTest is Test {
         // Bind a fungible permit to POL first (a normal POL spend), then the
         // same permit cannot be used for a USDC swap.
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 5 ether, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE), recipient, 5 ether, uint64(block.timestamp + 1 days));
 
         address nativePol = wallet.NATIVE_POL();
         vm.prank(entryPointAddr);
@@ -471,7 +538,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapOverCapReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.InsufficientRemainingCap.selector);
@@ -480,7 +547,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapWithZeroRecipientReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         vm.expectRevert(DBPreceptPermitRegistry.ZeroAddress.selector);
@@ -493,7 +560,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_NFTSendDirectCallReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issueNFT(
+        uint256 nonce = _issueNFT(
             spender, address(nft721), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
@@ -506,7 +573,7 @@ contract DBPreceptNFTSwapTest is Test {
 
     function test_SwapDirectCallReverts() public {
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.expectRevert(DBPreceptPQWallet.OnlyEntryPoint.selector);
         wallet.executePermittedSwap(nonce, spender, DOMAIN_BASE, _bytes32Addr(recipient), 10 * 10 ** 6);

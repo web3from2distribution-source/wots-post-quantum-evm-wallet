@@ -166,6 +166,10 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     IPermitRegistry public immutable permitRegistry;
 
     bytes32 public currentWotsPkHash;
+    bytes32 public successorCommitment; // 1B precommitment to successor pkHash
+    bytes32 public lastValidatedDigest; // 5A sync evidence
+    uint256 public lastValidatedIndex;
+    bool public hasValidated;
     uint256 public wotsIndex;
 
     // Tracks pending operation digest that was signed/validated but may have failed or stalled
@@ -185,6 +189,9 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         bytes32 indexed previousPkHash,
         bytes32 newPkHash
     );
+    event SyncState(uint256 indexed index, bytes32 currentPkHash, bytes32 successorCommitment, bytes32 pendingOperationDigest, bytes32 lastValidatedDigest);
+    error SuccessorMismatch();
+    error ZeroCommitment();
     event PendingOperationRecorded(bytes32 indexed userOpHash, uint256 indexed wotsIndex);
     event StuckOperationCleared(
         bytes32 indexed clearedDigest,
@@ -232,7 +239,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         address entryPointAddress,
         address wotsVerifierAddress,
         address permitRegistryAddress,
-        bytes32 initialWotsPkHash,
+        bytes32 initialWotsPkHash, bytes32 initialSuccessorCommitment,
         bytes32 initialRecoveryKeyHash
     ) {
         if (
@@ -249,7 +256,9 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         entryPoint = entryPointAddress;
         wotsVerifier = IWOTSVerifier(wotsVerifierAddress);
         permitRegistry = IPermitRegistry(permitRegistryAddress);
+        if (initialSuccessorCommitment == bytes32(0)) revert ZeroCommitment();
         currentWotsPkHash = initialWotsPkHash;
+        successorCommitment = initialSuccessorCommitment;
         recoveryKeyHash = initialRecoveryKeyHash;
     }
 
@@ -260,6 +269,9 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      * @dev Signature bytes must encode `(bytes wotsSig, bytes32 nextWotsPkHash)`.
      *      Advances the WOTS key during validation so reuse is impossible even if execution reverts.
      */
+    function successorCommitmentFor(uint256 index, bytes32 pkHash) public view returns (bytes32) { return keccak256(abi.encode("STORK-SUCCESSOR-V1", block.chainid, address(this), index, pkHash)); }
+    function operationDigest(bytes32 userOpHash, bytes32 nextPkHash, bytes32 nextSuccessorCommitment) public view returns (bytes32) { return keccak256(abi.encode("STORK-WOTS-OP-V1", block.chainid, address(this), userOpHash, wotsIndex, currentWotsPkHash, nextPkHash, nextSuccessorCommitment)); }
+    function syncState() external view returns (uint256, bytes32, bytes32, bytes32, bytes32, uint256, bool) { return (wotsIndex, currentWotsPkHash, successorCommitment, pendingOperationDigest, lastValidatedDigest, lastValidatedIndex, hasValidated); }
     function validateUserOp(
         PackedUserOperation calldata userOp,
         bytes32 userOpHash,
@@ -267,15 +279,14 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     ) external onlyEntryPoint returns (uint256 validationData) {
         if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
 
-        (bytes memory wotsSig, bytes32 nextPkHash) = abi.decode(userOp.signature, (bytes, bytes32));
+        (bytes memory wotsSig, bytes32 nextPkHash, bytes32 nextSuccessorCommitment) = abi.decode(userOp.signature, (bytes, bytes32, bytes32));
         bytes32 sigDigest = keccak256(abi.encode(userOpHash, wotsSig));
 
-        if (usedSignatureDigests[sigDigest] || nextPkHash == bytes32(0)) {
-            _payPrefund(missingAccountFunds);
-            return SIG_VALIDATION_FAILED;
-        }
+        if (nextSuccessorCommitment == bytes32(0) || successorCommitmentFor(wotsIndex + 1, nextPkHash) != successorCommitment) { _payPrefund(missingAccountFunds); return SIG_VALIDATION_FAILED; }
+        
+        bytes32 signedDigest = operationDigest(userOpHash, nextPkHash, nextSuccessorCommitment);
 
-        bool ok = wotsVerifier.verify(userOpHash, wotsSig, currentWotsPkHash);
+        bool ok = wotsVerifier.verify(signedDigest, wotsSig, currentWotsPkHash);
         if (!ok) {
             _payPrefund(missingAccountFunds);
             return SIG_VALIDATION_FAILED;
@@ -290,9 +301,13 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         uint256 newIndex = oldIndex + 1;
 
         currentWotsPkHash = nextPkHash;
+        successorCommitment = nextSuccessorCommitment;
+        lastValidatedDigest = signedDigest;
+        lastValidatedIndex = wotsIndex;
+        hasValidated = true;
         wotsIndex = newIndex;
 
-        emit KeyRotated(oldIndex, newIndex, oldPkHash, nextPkHash);
+        emit KeyRotated(oldIndex, newIndex, oldPkHash, nextPkHash); emit SyncState(wotsIndex, currentWotsPkHash, successorCommitment, pendingOperationDigest, lastValidatedDigest);
         emit PendingOperationRecorded(userOpHash, newIndex);
 
         _payPrefund(missingAccountFunds);
@@ -565,7 +580,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      */
     function replaceStuckOperation(
         bytes32 recoverySecret,
-        bytes32 replacementWotsPkHash
+        bytes32 replacementWotsPkHash, bytes32 newSuccessorCommitment
     ) external {
         if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
         if (pendingOperationDigest == bytes32(0)) revert NoPendingOperation();
@@ -581,7 +596,9 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         uint256 oldIndex = wotsIndex;
         uint256 newIndex = oldIndex + 1;
 
+        if (newSuccessorCommitment == bytes32(0)) revert ZeroCommitment();
         currentWotsPkHash = replacementWotsPkHash;
+        successorCommitment = newSuccessorCommitment;
         wotsIndex = newIndex;
 
         emit StuckOperationCleared(cleared, newIndex, replacementWotsPkHash);

@@ -36,11 +36,12 @@ contract Deploy is Script {
 
     function run() external {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
-        address issuer = vm.envAddress("ISSUER");
         bytes32 initialWotsPkHash = vm.envBytes32("INITIAL_WOTS_PK_HASH");
         bytes32 recoveryKeyHash = vm.envBytes32("RECOVERY_KEY_HASH");
+        bytes32 successorCommitment = vm.envBytes32("SUCCESSOR_COMMITMENT");
+        bytes32 issuerPkHash = vm.envBytes32("ISSUER_PK_HASH");
+        bytes32 issuerSuccessorCommitment = vm.envBytes32("ISSUER_SUCCESSOR_COMMITMENT");
 
-        require(issuer != address(0), "ISSUER is zero");
         require(initialWotsPkHash != bytes32(0), "INITIAL_WOTS_PK_HASH is zero");
         require(recoveryKeyHash != bytes32(0), "RECOVERY_KEY_HASH is zero");
 
@@ -53,26 +54,19 @@ contract Deploy is Script {
         console.log("Deployer:         ", deployer);
         console.log("Deployer nonce:   ", startNonce);
         console.log("Predicted wallet: ", predictedWallet);
-        console.log("Issuer:           ", issuer);
 
         vm.startBroadcast(deployerKey);
 
         WOTSVerifier verifier = new WOTSVerifier();
-        DBPreceptPermitRegistry registry = new DBPreceptPermitRegistry(issuer, predictedWallet);
-        DBPreceptPQWallet wallet = new DBPreceptPQWallet(
-            ENTRY_POINT_V07,
-            address(verifier),
-            address(registry),
-            initialWotsPkHash,
-            recoveryKeyHash
-        );
+        DBPreceptPermitRegistry registry = new DBPreceptPermitRegistry(address(verifier), predictedWallet, issuerPkHash, issuerSuccessorCommitment);
+        DBPreceptPQWallet wallet = new DBPreceptPQWallet(ENTRY_POINT_V07, address(verifier), address(registry), initialWotsPkHash, successorCommitment, recoveryKeyHash);
 
         vm.stopBroadcast();
 
         // --- Post-deployment verification ---
         require(address(wallet) == predictedWallet, "wallet address mismatch");
         require(wallet.currentWotsPkHash() == initialWotsPkHash, "pkHash mismatch");
-        require(registry.issuer() == issuer, "issuer mismatch");
+        require(registry.issuerPkHash() == issuerPkHash, "issuer mismatch");
         require(registry.wallet() == address(wallet), "registry.wallet mismatch");
 
         console.log("WOTSVerifier:    ", address(verifier));

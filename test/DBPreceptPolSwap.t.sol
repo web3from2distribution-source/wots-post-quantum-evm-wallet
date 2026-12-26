@@ -138,6 +138,74 @@ contract DBPreceptPolSwapTest is Test {
     bytes32 internal recoveryKeyHash;
     bytes32 internal pkHash0 = keccak256("KEY_0");
 
+    uint256 internal _issuerIdx; uint256 internal _nonceMirror = 1;
+    uint256 internal constant NUM_CHAINS = 67; function _issuerKey(uint256 i) internal pure returns (bytes32[NUM_CHAINS] memory sk, bytes32 pkHash) { return _generateWotsKeypair(keccak256(abi.encodePacked("STORK-ISSUER-TEST-", i))); }
+    function _issuerAuth(bytes32 actionHash) internal returns (bytes memory) {
+        (bytes32[NUM_CHAINS] memory sk,) = _issuerKey(_issuerIdx);
+        (, bytes32 nextPk) = _issuerKey(_issuerIdx + 1);
+        (, bytes32 afterPk) = _issuerKey(_issuerIdx + 2);
+        bytes32 nextCommit = keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, address(registry), address(wallet), _issuerIdx + 2, afterPk));
+        (, bytes32 curPk) = _issuerKey(_issuerIdx); bytes32 digest = keccak256(abi.encode("STORK-ISSUER-V1", block.chainid, address(registry), address(wallet), _issuerIdx, curPk, nextPk, nextCommit, actionHash));
+        _issuerIdx += 1;
+        return abi.encode(_signWots(sk, digest), nextPk, nextCommit);
+    }
+    function _issue(address spender_, address asset_, address recipient_, uint256 cap_, uint64 expiry_) internal returns (uint256) {
+        bytes32 ah = keccak256(abi.encode("issue", spender_, asset_, recipient_, cap_, expiry_, _nonceMirror));
+        uint256 n = registry.issue(spender_, cap_, expiry_, asset_, recipient_, _issuerAuth(ah)); _nonceMirror += 1; return n;
+    }
+    function _issueNFT(address spender_, address nft_, PermitKind kind_, uint256 tokenId_, uint256 cap_, uint64 expiry_) internal returns (uint256) { bytes32 ah = keccak256(abi.encode("issueNFT", spender_, recipient, nft_, kind_, tokenId_, cap_, expiry_, _nonceMirror)); uint256 n = registry.issueNFT(spender_, nft_, kind_, tokenId_, cap_, expiry_, recipient, _issuerAuth(ah)); _nonceMirror += 1; return n; }
+    function _revokeWots(uint256 nonce_) internal { registry.revokeWithWots(uint64(nonce_), _issuerAuth(keccak256(abi.encode("revoke", uint64(nonce_))))); }
+    function _issuerPk(uint256 i) internal pure returns (bytes32) { (, bytes32 h) = _issuerKey(i); return h; } function _issuerCommit(address w) internal view returns (bytes32) { address reg = vm.computeCreateAddress(address(this), vm.getNonce(address(this))); return keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, reg, w, 1, _issuerPk(1))); } function _walletCommit(address w) internal view returns (bytes32) { return keccak256(abi.encode("STORK-SUCCESSOR-V1", block.chainid, w, 1, _issuerPk(99))); }     uint256 internal constant MAX_STEP = 15; uint256 internal constant LEN1 = 64; uint256 internal constant LEN2 = 3; function _generateWotsKeypair(bytes32 seed)
+        internal
+        pure
+        returns (bytes32[NUM_CHAINS] memory sk, bytes32 pkHash)
+    {
+        bytes32[NUM_CHAINS] memory pkTips;
+        for (uint256 i = 0; i < NUM_CHAINS; i++) {
+            bytes32 secretNode = keccak256(abi.encodePacked(seed, i));
+            sk[i] = secretNode;
+            bytes32 cur = secretNode;
+            for (uint256 s = 0; s < MAX_STEP; s++) {
+                cur = keccak256(abi.encodePacked(cur));
+            }
+            pkTips[i] = cur;
+        }
+        pkHash = keccak256(abi.encode(pkTips));
+    }
+
+    function _signWots(bytes32[NUM_CHAINS] memory sk, bytes32 msgHash)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        bytes32[NUM_CHAINS] memory sigChains;
+        uint256[NUM_CHAINS] memory stepsToSign;
+        uint256 checksum = 0;
+
+        for (uint256 i = 0; i < LEN1; i++) {
+            uint256 shift = 252 - (i * 4);
+            uint256 digit = (uint256(msgHash) >> shift) & 0x0f;
+            checksum += (MAX_STEP - digit);
+            stepsToSign[i] = digit;
+        }
+
+        for (uint256 j = 0; j < LEN2; j++) {
+            uint256 cShift = 8 - (j * 4);
+            uint256 cDigit = (checksum >> cShift) & 0x0f;
+            stepsToSign[LEN1 + j] = cDigit;
+        }
+
+        for (uint256 k = 0; k < NUM_CHAINS; k++) {
+            bytes32 cur = sk[k];
+            for (uint256 s = 0; s < stepsToSign[k]; s++) {
+                cur = keccak256(abi.encodePacked(cur));
+            }
+            sigChains[k] = cur;
+        }
+
+        return abi.encode(sigChains);
+    }
+
     function setUp() public {
         vm.chainId(POLYGON_CHAIN_ID);
 
@@ -147,12 +215,12 @@ contract DBPreceptPolSwapTest is Test {
         address predictedWallet = vm.computeCreateAddress(address(this), 3);
 
         verifier = new WOTSVerifier();
-        registry = new DBPreceptPermitRegistry(issuer, predictedWallet);
+        registry = new DBPreceptPermitRegistry(address(verifier), predictedWallet, _issuerPk(0), _issuerCommit(predictedWallet));
         wallet = new DBPreceptPQWallet(
             entryPointAddr,
             address(verifier),
             address(registry),
-            pkHash0,
+            pkHash0, _walletCommit(predictedWallet),
             recoveryKeyHash
         );
         assertEq(address(wallet), predictedWallet);
@@ -184,7 +252,7 @@ contract DBPreceptPolSwapTest is Test {
 
     function _polPermit(uint256 capPol) internal returns (uint256 nonce) {
         vm.prank(issuer);
-        nonce = registry.issue(spender, capPol, uint64(block.timestamp + 1 days));
+        nonce = _issue(spender, address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE), recipient, capPol, uint64(block.timestamp + 1 days));
     }
 
     // ------------------------------------------------------------------
@@ -305,8 +373,8 @@ contract DBPreceptPolSwapTest is Test {
 
         // Leg 2: spend the received USDC through the existing CCTP swap.
         vm.prank(issuer);
-        uint256 usdcNonce = registry.issue(
-            spender, USDC_PER_10_POL, uint64(block.timestamp + 1 days)
+        uint256 usdcNonce = _issue(
+            spender, USDC_REAL, recipient, USDC_PER_10_POL, uint64(block.timestamp + 1 days)
         );
         bytes32 destRecipient = _bytes32Addr(recipient);
         vm.prank(entryPointAddr);
@@ -397,7 +465,7 @@ contract DBPreceptPolSwapTest is Test {
     function test_PolSwapExpiredPermitReverts() public {
         uint64 expiry = uint64(block.timestamp + 1 hours);
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 10 ether, expiry);
+        uint256 nonce = _issue(spender, address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE), recipient, 10 ether, expiry);
 
         vm.warp(expiry + 1);
 
@@ -432,7 +500,7 @@ contract DBPreceptPolSwapTest is Test {
         // Bind a fungible permit to USDC first (a normal USDC spend), then
         // the same permit cannot be used for a POL swap.
         vm.prank(issuer);
-        uint256 nonce = registry.issue(spender, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
+        uint256 nonce = _issue(spender, USDC_REAL, recipient, 100 * 10 ** 6, uint64(block.timestamp + 1 days));
 
         vm.prank(entryPointAddr);
         wallet.executePermittedSpend(nonce, spender, recipient, USDC_REAL, 10 * 10 ** 6);
@@ -449,7 +517,7 @@ contract DBPreceptPolSwapTest is Test {
         MockNFT721Pol nft = new MockNFT721Pol();
         nft.mint(address(wallet), 1);
         vm.prank(issuer);
-        uint256 nftNonce = registry.issueNFT(
+        uint256 nftNonce = _issueNFT(
             spender, address(nft), PermitKind.ERC721, 1, 1, uint64(block.timestamp + 1 days)
         );
 
