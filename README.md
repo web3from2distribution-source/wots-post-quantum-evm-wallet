@@ -1,3 +1,4 @@
+> 49A plain source public; ESTP9 engine itself, very limited logic elsewhere. See ESTP9_ENGINE.md. NOT_DEPLOYED.
 > RULINGS 15-34/50/60: separated modules in src/modules/RulingsModules.sol, see RULINGS_15_34_PROOF.md. Old core swap/NFT use and standalone recovery secret are NON-LAUNCH contradictions (9A/12C); factory 40478B exceeds EIP-170, loophole51 open, modules not wired, not deploy-ready/audited/verified.
 > WARNING (8B/3A/10A/11A/12C): Unaudited prototype, test amounts only. The deployed generation predates rulings 1-14/50 and is not ruling-compliant or exact-match verified for real funds. New-generation source in this tree is not deployed. Swap/NFT use is excluded from launch core (NFT custody only). MetaMask may only quick-create/open and pay gas/storage; it is never vault signing issuer or recovery root. See RULINGS_PROOF.md and LOOPHOLES.md.
 
