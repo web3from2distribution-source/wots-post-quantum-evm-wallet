@@ -30,14 +30,11 @@ enum PermitKind {
  * ERC721 permits must have cap == 1 (exactly one token, once). ERC1155
  * permits carry a quantity cap like fungibles.
  *
- * Cross-chain removed-paths (via `useRemoved-pathPermit`): the permit is an ordinary fungible
  * permit bound to native USDC on Polygon. The registry only enforces the
  * permit (cap / expiry / spender); the wallet performs the CCTP V2 burn.
  * The wallet never holds assets on any other chain.
  *
- * POL cross-chain removed-paths (via `usePolRemoved-pathPermit`): the permit is an ordinary
  * fungible permit bound to native POL. The registry enforces it; the wallet
- * first removed-paths POL for USDC on Polygon (QuickRemoved-path V2) and then burns that
  * USDC through CCTP V2 in the same atomic call. `usePolToUsdcPermit` is the
  * standalone first leg (USDC stays in the wallet). The permit covers the POL
  * input only; the USDC actually received is floored by a user-supplied
@@ -255,20 +252,16 @@ contract DBPreceptPermitRegistry {
     
 
     /**
-     * @notice Consumes a fungible POL permit, then instructs the wallet to removed-path
-     *         the POL for USDC on Polygon via QuickRemoved-path V2. The USDC stays in
      *         the wallet. The permit must be a fungible permit bound to native
      *         POL (a permit already bound to another asset reverts).
      */
     
 
     /**
-     * @notice Consumes a fungible POL permit, then instructs the wallet to removed-path
      *         the POL for USDC on Polygon and burn that USDC through CCTP V2 to
      *         a recipient on the destination chain — one atomic call. The permit
      *         must be a fungible permit bound to native POL and covers the POL
      *         input only; the CCTP burn amount is the USDC actually received
-     *         from the removed-path, floored by `minUsdcOut`. The `recipient` in the
      *         emitted `PermitUsed` event is the EVM destination address (low
      *         160 bits of `mintRecipient`).
      */

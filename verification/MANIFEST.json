@@ -1,0 +1,41 @@
+{
+ "status": "NOT_DEPLOYED",
+ "submit": "only after Mr Redd deploy",
+ "head": "baa0e359d173b66e3ffcfb99dbe1a2eabcd2b999",
+ "solc": "0.8.24",
+ "settings": {
+  "optimizer": {
+   "enabled": false,
+   "runs": 200
+  },
+  "evmVersion": "cancun",
+  "metadata": {
+   "bytecodeHash": "ipfs",
+   "appendCBOR": true
+  },
+  "outputSelection": {
+   "*": {
+    "*": [
+     "abi",
+     "evm.bytecode",
+     "evm.deployedBytecode",
+     "metadata"
+    ]
+   }
+  }
+ },
+ "constructor_args_template": {
+  "StorkWalletFactory": "entryPoint,verifier,walletDeployer,registryDeployer,identity,queue,storage (addresses, fill after deploy)",
+  "DBPreceptPQWallet": "entryPoint,verifier,registry,pk,succ,identity,queue,storage,owner",
+  "DBPreceptPermitRegistry": "verifier,wallet,pk,succ",
+  "WOTSVerifier": "none",
+  "WalletDeployer": "none",
+  "RegistryDeployer": "none",
+  "IdentityRecoveryEpoch": "see constructor",
+  "SigningQueue": "see constructor",
+  "StorageMandateLedger": "see constructor",
+  "BavContentVault": "see constructor"
+ },
+ "standard_json": "standard-json-input.json",
+ "sha256": "745ae163f32e4fa399280ef11fefe90db25f951a09b7b7128919b8f35d2e3032"
+}

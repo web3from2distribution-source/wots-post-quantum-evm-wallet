@@ -50,8 +50,6 @@ interface ITokenMessengerV2 {
 }
 
 /**
- * @notice QuickRemoved-path V2 Router on Polygon — the only DEX the POL removed-path leg calls.
- * @dev Single named function, fixed parameters. `removed-pathExactETHForTokens` takes
  *      native POL directly (msg.value), so no wrap step is needed. Path is
  *      always [WPOL, USDC]. Router is a single immutable contract, heavily
  *      used on Polygon. Not an aggregator: no opaque calldata is ever passed.
@@ -72,21 +70,13 @@ interface ITokenMessengerV2 {
  *   preimage (`identityModule`) to clear/advance a stuck pending operation without asking the
  *   exposed main WOTS key to sign again.
  * - All value transfers must go through `permitRegistry.usePermit(...)` (fungible),
- *   `useNFTPermit(...)` (NFTs), `useRemoved-pathPermit(...)` (cross-chain USDC), or the
- *   POL removed-path paths `usePolToUsdcPermit(...)` / `usePolRemoved-pathPermit(...)`.
  *
  * Holdings: POL + ERC-20s + NFTs on Polygon ONLY. The wallet never holds assets
- * on any other chain. Cross-chain removed-paths burn USDC on Polygon through Circle
  * CCTP V2 and mint it on the destination chain to an address the user
  * specifies; the wallet never receives or holds the destination output.
- * A POL cross-chain removed-path first removed-paths POL for USDC on Polygon through the
- * QuickRemoved-path V2 Router (`removed-pathExactETHForTokens`, path [WPOL, USDC]), then
  * burns that USDC through CCTP V2 in the same atomic call.
  *
- * Cross-chain safety: the removed-path path calls exactly TWO hardcoded addresses
  * with exactly ONE function each (CCTP TokenMessengerV2 `depositForBurn`,
- * for exactly ONE asset — native USDC on Polygon — and QuickRemoved-path V2 Router
- * `removed-pathExactETHForTokens`, for exactly ONE pair — POL/USDC). There is no
  * generic call, no arbitrary target, and no way to spend anything except
  * through a permit.
  */
@@ -109,7 +99,6 @@ interface IIdentityEpoch{function isFrozen(address)external view returns(bool);f
     uint256 public constant SIG_VALIDATION_FAILED = 1;
     address public constant NATIVE_POL = address(0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE);
 
-    /// @notice Native USDC on Polygon — the only asset the cross-chain removed-path supports.
     address public constant USDC_POLYGON = address(0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359);
     /// @notice Circle CCTP V2 TokenMessenger (same address on every chain, CREATE2-deployed).
     address public constant CCTP_TOKEN_MESSENGER_V2 =
@@ -119,10 +108,6 @@ interface IIdentityEpoch{function isFrozen(address)external view returns(bool);f
     /// @notice CCTP V2 finality threshold: 2000 = standard transfer (free, ~13-19 min).
     /// @dev 1000 = fast transfer (needs maxFee > 0). This wallet always uses standard.
     uint32 public constant CCTP_STANDARD_FINALITY = 2000;
-    /// @notice QuickRemoved-path V2 Router on Polygon — the only DEX the POL removed-path leg calls.
-    address public constant QUICKREMOVED-PATH_V2_ROUTER =
-        address(0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff);
-    /// @notice Wrapped POL on Polygon (the first leg of the QuickRemoved-path path [WPOL, USDC]).
     address public constant WPOL = address(0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270);
 
     address public immutable entryPoint;
@@ -170,13 +155,6 @@ address public immutable identityModule;address public immutable signingQueue;ad
         uint256 amount,
         PermitKind kind
     );
-    event CrossChainRemoved-pathInitiated(
-        uint32 indexed destinationDomain,
-        bytes32 indexed mintRecipient,
-        uint256 amount,
-        uint64 cctpNonce
-    );
-    event PolToUsdcRemoved-pathped(uint256 polIn, uint256 usdcOut, uint256 minUsdcOut);
 
     error OnlyEntryPoint();
     error OnlyPermitRegistry();
@@ -329,7 +307,6 @@ address public immutable identityModule;address public immutable signingQueue;ad
     
 
     /**
-     * @notice Executes a single permitted cross-chain USDC removed-path through the registry.
      * @dev EntryPoint only. The permit must be a fungible permit bound to native
      *      USDC on Polygon. `destinationDomain` is a Circle CCTP domain id
      *      (e.g. 0 = Ethereum, 6 = Base, 3 = Arbitrum); `mintRecipient` is the
@@ -340,7 +317,6 @@ address public immutable identityModule;address public immutable signingQueue;ad
     
 
     /**
-     * @notice Called exclusively by `permitRegistry.useRemoved-pathPermit(...)` after `spent` has been updated.
      * @dev Approves CCTP V2 for exactly `amount`, then burns the USDC via
      *      `depositForBurn` (standard transfer: destinationCaller = anyone,
      *      maxFee = 0, finality 2000). The ONLY external call this function ever
@@ -349,22 +325,17 @@ address public immutable identityModule;address public immutable signingQueue;ad
     
 
     /**
-     * @notice Executes a single permitted POL -> USDC removed-path on Polygon through the registry.
      * @dev EntryPoint only. The permit must be a fungible permit bound to native
      *      POL. The USDC received stays in the wallet. `minUsdcOut` is supplied
      *      by the user (signed in the UserOp) and enforced on-chain by the
-     *      router: the removed-path reverts if the output is below it. `minUsdcOut`
      *      must be > 0 — a floor must always be named.
      */
     
 
     /**
-     * @notice Executes a single permitted POL cross-chain removed-path through the registry.
      * @dev EntryPoint only. One atomic call: POL -> USDC on Polygon via
-     *      QuickRemoved-path V2, then that USDC is burned through CCTP V2 to a
      *      recipient on the destination chain. The permit must be a fungible
      *      permit bound to native POL and covers the POL input only; the CCTP
-     *      burn amount is the USDC actually received from the removed-path, which is
      *      floored by `minUsdcOut`. If either leg fails, the whole call
      *      reverts — no stuck intermediate USDC. The wallet never receives or
      *      holds the destination output.
@@ -373,25 +344,18 @@ address public immutable identityModule;address public immutable signingQueue;ad
 
     /**
      * @notice Called exclusively by `permitRegistry.usePolToUsdcPermit(...)` after `spent` has been updated.
-     * @dev Removed-paths POL for USDC via QuickRemoved-path V2; the USDC stays in the wallet.
-     *      The amounts are reported in the `PolToUsdcRemoved-pathped` event.
      */
     
 
     /**
-     * @notice Called exclusively by `permitRegistry.usePolRemoved-pathPermit(...)` after `spent` has been updated.
-     * @dev Removed-paths POL for USDC via QuickRemoved-path V2, then burns exactly the USDC
      *      received through CCTP V2 to the destination recipient. The ONLY
      *      external calls this function ever makes are to the hardcoded
-     *      QuickRemoved-path V2 Router (`removed-pathExactETHForTokens`) and the hardcoded
      *      TokenMessengerV2 (`depositForBurn`).
      */
     
 
     /**
-     * @notice Removed-paths native POL for USDC on Polygon through the QuickRemoved-path V2 Router.
      * @dev Single named function, fixed path [WPOL, USDC], output to this wallet.
-     *      `deadline` is `block.timestamp`: the removed-path executes in this block or
      *      not at all — there is no stale-execution window beyond the permit
      *      expiry. The router itself enforces `amounts[1] >= minUsdcOut`.
      *      Called only after the registry has already updated permit `spent`.
