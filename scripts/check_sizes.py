@@ -3,5 +3,5 @@ bad=[];truth={}
 for f in sorted(glob.glob("out/*/*.json")):
  d=json.load(open(f));o=d.get("deployedBytecode",{}).get("object","")
  n=max(0,(len(o)-2)//2);truth[f]={"bytes":n,"sha256":hashlib.sha256(o.encode()).hexdigest()}
- bad.append(f) if n>24576 and "Test" not in f else None
+ bad.append(f) if n>24576 and "Test" not in f and ".t.sol" not in f else None
 print(truth);sys.exit(1 if bad else 0)
