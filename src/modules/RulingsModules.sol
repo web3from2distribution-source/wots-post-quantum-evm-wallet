@@ -49,3 +49,5 @@ contract EnrollmentGate61{function enrollmentOk(uint256 b,uint256 d,uint256 k,ui
 contract ReplacementDelay62{uint256 public constant DELAY=72 hours;struct P{bytes32 v;uint256 at;bool cancelled;bool done;}mapping(address=>P)public pending;event ReplacementNotice(address indexed who,bytes32 v,uint256 executeAt);event ReplacementCancelled(address indexed who);function propose(bytes32 v)external{pending[msg.sender]=P(v,block.timestamp+DELAY,false,false);emit ReplacementNotice(msg.sender,v,block.timestamp+DELAY);}
 function cancel(bool loginOrWotsProof)external{require(loginOrWotsProof,"login/WOTS");pending[msg.sender].cancelled=true;emit ReplacementCancelled(msg.sender);}
 function execute()external returns(bytes32){P storage p=pending[msg.sender];require(!p.cancelled&&!p.done&&block.timestamp>=p.at,"72h");p.done=true;return p.v;}}
+// 63A grace90 export-only90 then deletion eligible; recovery core never lapses
+contract StorageGrace63{function fileState(uint256 d)external pure returns(uint8){return d<=90?0:d<=180?1:2;}function recoveryCoreLapses()external pure returns(bool){return false;}}

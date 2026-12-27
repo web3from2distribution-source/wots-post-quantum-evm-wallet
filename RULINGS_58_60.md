@@ -4,3 +4,4 @@
 60A State ID is a Context variable, replaces guardian. Roster21: Body8 Device7 Knowledge2 Context4. No guardian variable. State ID enrollment+recovery, not login; raw ID/video never on-chain; family/count/authenticity open.
 61A enrollment minimum 10 at least 3 Body 2 Device 2 Context.
 62A replacement delay 72h notice, cancel by login/WOTS.
+63A grace90 export-only90 deletion eligible, recovery core never lapses.
