@@ -45,3 +45,7 @@ function scansEncryptedFiles()external pure returns(bool){return false;}
 function exportAnytime()external pure returns(bool){return true;}}
 // 61A enroll minimum 10 at least 3 Body 2 Device 2 Context; roster21 Body8 Device7 Knowledge2 Context4
 contract EnrollmentGate61{function enrollmentOk(uint256 b,uint256 d,uint256 k,uint256 c)external pure returns(bool){return b+d+k+c>=10&&b>=3&&d>=2&&c>=2;}}
+// 62A replace delay 72h notice; cancel by login/WOTS proof flag from identity module caller
+contract ReplacementDelay62{uint256 public constant DELAY=72 hours;struct P{bytes32 v;uint256 at;bool cancelled;bool done;}mapping(address=>P)public pending;event ReplacementNotice(address indexed who,bytes32 v,uint256 executeAt);event ReplacementCancelled(address indexed who);function propose(bytes32 v)external{pending[msg.sender]=P(v,block.timestamp+DELAY,false,false);emit ReplacementNotice(msg.sender,v,block.timestamp+DELAY);}
+function cancel(bool loginOrWotsProof)external{require(loginOrWotsProof,"login/WOTS");pending[msg.sender].cancelled=true;emit ReplacementCancelled(msg.sender);}
+function execute()external returns(bytes32){P storage p=pending[msg.sender];require(!p.cancelled&&!p.done&&block.timestamp>=p.at,"72h");p.done=true;return p.v;}}

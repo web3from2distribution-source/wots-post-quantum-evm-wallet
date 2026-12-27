@@ -1,7 +1,7 @@
 {
  "status": "NOT_DEPLOYED",
  "submit": "only after Mr Redd deploy",
- "head": "c34ac685871a037a5263c891a1af1f76400eb047",
+ "head": "969fb68db1e9e185fc3f0e08a364d62df8abc519",
  "solc": "0.8.24",
  "settings": {
   "optimizer": {
@@ -37,5 +37,5 @@
   "BavContentVault": "see constructor"
  },
  "standard_json": "standard-json-input.json",
- "sha256": "046e947692ff90f91795e7c13bf326904f08c30aef7a9c4352c0210a42cb9e78"
+ "sha256": "c9fb9df34987e728c33c161edfdbb3e827ca7ba47e88bfb54af24848a7ab9632"
 }
