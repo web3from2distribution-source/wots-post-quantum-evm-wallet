@@ -1,0 +1,8 @@
+{
+"status":"NOT_DEPLOYED",
+"generation":"split-factory-51A",
+"factory":"NOT_DEPLOYED","walletDeployer":"NOT_DEPLOYED","registryDeployer":"NOT_DEPLOYED",
+"identityModule":"NOT_DEPLOYED","signingQueue":"NOT_DEPLOYED","storageLedger":"NOT_DEPLOYED",
+"verification":"NOT_SUBMITTED","audit":"NOT_AUDITED",
+"claims":"designed PQ-safe/recoverable, unaudited until audit, limits plain"
+}

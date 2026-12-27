@@ -1,235 +1,28 @@
-// SPDX-License-Identifier: MIT
-pragma solidity 0.8.24;
-
-import {DBPreceptPermitRegistry} from "./DBPreceptPermitRegistry.sol";
-import {DBPreceptPQWallet} from "./DBPreceptPQWallet.sol";
-
-/**
- * @title StorkWalletFactory
- * @notice Deploys a fresh (DBPreceptPermitRegistry + DBPreceptPQWallet) pair in ONE call,
- *         so anyone can create their own Stork Wallet instead of the app showing one
- *         single wallet to every visitor.
- *
- * @dev HOW THE CIRCULAR DEPENDENCY IS SOLVED (nonce prediction, no CREATE2)
- *
- *      The registry's constructor needs the wallet address, and the wallet's
- *      constructor needs the registry address. Neither address can be computed
- *      from the other, so CREATE2 for both is NOT sufficient on its own: each
- *      CREATE2 init-code hash would depend on the other's address.
- *
- *      Instead this factory uses plain CREATE with nonce prediction:
- *
- *        - A contract's CREATE address depends ONLY on (deployer address, deployer nonce).
- *          It does NOT depend on constructor arguments or on any other contract.
- *        - This factory performs exactly TWO creates per pair, and NO other creates
- *          anywhere in the contract. A freshly deployed contract starts with nonce 1,
- *          so pair `pairId` (0-based) always lands at:
- *              registry nonce = 1 + 2 * pairId   (first CREATE of the pair)
- *              wallet   nonce = 2 + 2 * pairId   (second CREATE of the pair)
- *        - `createWallet` therefore knows BOTH addresses before deploying either:
- *          it deploys the registry FIRST, passing it the predicted wallet address,
- *          then deploys the wallet, passing it the real registry address.
- *        - The prediction is not trusted blindly: after each CREATE the factory
- *          requires the deployed address to equal the prediction, and after both
- *          deploys it requires registry.wallet() == wallet AND
- *          wallet.permitRegistry() == registry, reverting otherwise. If the
- *          factory's nonce ever drifted (e.g. a future edit added another CREATE),
- *          every createWallet call would revert instead of deploying a miswired pair.
- *
- *      The RLP encoding used to compute CREATE addresses is implemented in
- *      `_computeCreateAddress` and is tested against Foundry's
- *      `vm.computeCreateAddress` cheatcode (the ground truth) for pairs 0, 1 and 2.
- *
- *      REMIX NOTE: the imports below are plain `./...sol` relative imports,
- *      so this file works in Remix as-is. Upload WOTSVerifier.sol,
- *      DBPreceptPermitRegistry.sol and DBPreceptPQWallet.sol into the SAME
- *      Remix folder as this file — no import changes needed.
- *
- *      ISSUER: the registry issuer of each new pair is `msg.sender` (the creator),
- *      NOT the factory and NOT the Office. Each creator controls only their own pair.
- *
- *      FEES: the wallet and registry contracts themselves charge no fee. The only
- *      money that can ever move here is the optional factory-level `creationFee`
- *      (default 0). When it is 0 the creator pays gas only. When the owner sets it
- *      above 0, the fee is forwarded to `feeRecipient` and any excess msg.value is
- *      refunded to the creator. The gate choice (0 / fee / membership / allowlist)
- *      is the Office's decision and has NOT been made — do not assume a fee.
- *
- *      STATUS: built and tested locally with Foundry. NOT deployed, NOT audited.
- */
-contract StorkWalletFactory {
-    address public immutable entryPoint;
-    address public immutable wotsVerifier;
-
-
-    uint256 public pairCount;
-    address[] public wallets;
-    address[] public registries;
-
-    mapping(bytes32 => bool) public usedWotsPkHash;
-    mapping(address => address) public registryOfWallet;
-    mapping(address => address) public walletOfRegistry;
-
-    event WalletCreated(
-        address indexed creator,
-        address wallet,
-        address registry,
-        bytes32 wotsPkHash
-    );
-
-    error ZeroAddress();
-    error ZeroHash();
-    error DuplicateWotsPkHash();
-    error RefundFailed();
-    error PredictionMismatch(address predicted, address actual);
-    error WiringMismatch();
-
-    
-
-    constructor(address entryPoint_, address wotsVerifier_) { if (entryPoint_ == address(0) || wotsVerifier_ == address(0)) revert ZeroAddress(); entryPoint = entryPoint_; wotsVerifier = wotsVerifier_; }
-
-    // ------------------------------------------------------------------
-    // Prediction helpers
-    // ------------------------------------------------------------------
-
-    /**
-     * @notice Address the registry of pair `pairId` will have (0-based).
-     * @dev Registry is the first CREATE of the pair: factory nonce 1 + 2*pairId.
-     */
-    function predictRegistryAddress(uint256 pairId) public view returns (address) {
-        return _computeCreateAddress(address(this), 1 + 2 * pairId);
-    }
-
-    /**
-     * @notice Address the wallet of pair `pairId` will have (0-based).
-     * @dev Wallet is the second CREATE of the pair: factory nonce 2 + 2*pairId.
-     */
-    function predictWalletAddress(uint256 pairId) public view returns (address) {
-        return _computeCreateAddress(address(this), 2 + 2 * pairId);
-    }
-
-    /// @notice Registry address of the NEXT pair to be created.
-    function predictNextRegistryAddress() external view returns (address) {
-        return predictRegistryAddress(pairCount);
-    }
-
-    /// @notice Wallet address of the NEXT pair to be created.
-    function predictNextWalletAddress() external view returns (address) {
-        return predictWalletAddress(pairCount);
-    }
-
-    // ------------------------------------------------------------------
-    // Creation
-    // ------------------------------------------------------------------
-
-    /**
-     * @notice Deploy a fresh (registry + wallet) pair for the caller.
-     * @param initialWotsPkHash  keccak256 hash of the creator's first WOTS public key (Key 0).
-     * @param initialRecoveryKeyHash keccak256(recovery secret). Secrets never go on-chain.
-     * @return wallet   The new DBPreceptPQWallet address.
-     * @return registry The new DBPreceptPermitRegistry address (WOTS issuer, ruling 2A).
-     */
-    function createWallet(bytes32 initialWotsPkHash, bytes32 successorCommitment, bytes32 initialRecoveryKeyHash, bytes32 issuerPkHash, bytes32 issuerSuccessorCommitment)
-        external
-        returns (address wallet, address registry)
-    {
-        if (initialWotsPkHash == bytes32(0) || initialRecoveryKeyHash == bytes32(0)) {
-            revert ZeroHash();
-        }
-        if (usedWotsPkHash[initialWotsPkHash]) revert DuplicateWotsPkHash();
-        
-
-        uint256 pairId = pairCount;
-        address predictedRegistry = predictRegistryAddress(pairId);
-        address predictedWallet = predictWalletAddress(pairId);
-
-        // Mark the key hash used BEFORE any external call, so a re-entrant
-        // createWallet with the same key reverts instead of deploying twice.
-        usedWotsPkHash[initialWotsPkHash] = true;
-
-        // 1) Registry first, pointed at the PREDICTED wallet address.
-        registry = address(new DBPreceptPermitRegistry(wotsVerifier, predictedWallet, issuerPkHash, issuerSuccessorCommitment));
-        if (registry != predictedRegistry) {
-            revert PredictionMismatch(predictedRegistry, registry);
-        }
-
-        // 2) Wallet second, pointed at the REAL registry address.
-        wallet = address(
-            new DBPreceptPQWallet(
-                entryPoint, wotsVerifier, registry, initialWotsPkHash, successorCommitment, initialRecoveryKeyHash
-            )
-        );
-        if (wallet != predictedWallet) {
-            revert PredictionMismatch(predictedWallet, wallet);
-        }
-
-        // 3) Verify the wiring in both directions on-chain, or revert everything.
-        if (
-            DBPreceptPermitRegistry(registry).wallet() != wallet ||
-            address(DBPreceptPQWallet(payable(wallet)).permitRegistry()) != registry
-        ) {
-            revert WiringMismatch();
-        }
-
-        wallets.push(wallet);
-        registries.push(registry);
-        registryOfWallet[wallet] = registry;
-        walletOfRegistry[registry] = wallet;
-        unchecked {
-            pairCount = pairId + 1;
-        }
-
-        emit WalletCreated(msg.sender, wallet, registry, initialWotsPkHash);
-    }
-
-    // ------------------------------------------------------------------
-    // Owner controls
-    // ------------------------------------------------------------------
-
-    /// @notice Set the creation fee (0 = gas only). Owner only. No fee is set by default.
-                function _computeCreateAddress(address deployer, uint256 nonce)
-        internal
-        pure
-        returns (address)
-    {
-        // RLP([deployer, nonce]): deployer is 20 bytes -> 0x94 prefix;
-        // nonce is minimal big-endian, empty for 0, single byte as-is if < 0x80.
-        bytes memory nonceBytes = _toMinimalBytes(nonce);
-        bytes memory nonceEncoded;
-        if (nonceBytes.length == 0) {
-            nonceEncoded = hex"80";
-        } else if (nonceBytes.length == 1 && uint8(nonceBytes[0]) < 0x80) {
-            nonceEncoded = nonceBytes;
-        } else {
-            nonceEncoded = abi.encodePacked(bytes1(uint8(0x80 + nonceBytes.length)), nonceBytes);
-        }
-        bytes memory payload = abi.encodePacked(
-            bytes1(0x94), deployer, nonceEncoded
-        );
-        bytes memory encoded;
-        if (payload.length < 56) {
-            encoded = abi.encodePacked(bytes1(uint8(0xc0 + payload.length)), payload);
-        } else {
-            bytes memory lenBytes = _toMinimalBytes(payload.length);
-            encoded = abi.encodePacked(
-                bytes1(uint8(0xf7 + lenBytes.length)), lenBytes, payload
-            );
-        }
-        return address(uint160(uint256(keccak256(encoded))));
-    }
-
-    function _toMinimalBytes(uint256 value) internal pure returns (bytes memory) {
-        if (value == 0) return new bytes(0);
-        uint256 len;
-        uint256 v = value;
-        while (v > 0) {
-            len++;
-            v >>= 8;
-        }
-        bytes memory out = new bytes(len);
-        for (uint256 i = 0; i < len; i++) {
-            out[len - 1 - i] = bytes1(uint8(value >> (8 * i)));
-        }
-        return out;
-    }
-}
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity ^0.8.24;
+import "./deployers/Deployers.sol";
+interface IIdentityGate{function canCreateVault(address)external view returns(bool);}
+contract StorkWalletFactory{address public immutable ENTRY_POINT_V07;address public immutable WOTS_VERIFIER;
+WalletDeployer public immutable walletDeployer;RegistryDeployer public immutable registryDeployer;
+address public immutable identityModule;address public immutable signingQueue;address public immutable storageLedger;
+uint256 public pairCount;mapping(uint256=>address)public walletOfPair;mapping(uint256=>address)public registryOfPair;
+event WalletCreated(uint256 indexed pairId,address wallet,address registry,address identityOwner);
+constructor(address e,address v,address wd,address rd,address idm,address q,address st){
+require(e!=address(0)&&v!=address(0)&&wd!=address(0)&&rd!=address(0));
+require(idm!=address(0)&&q!=address(0)&&st!=address(0));ENTRY_POINT_V07=e;WOTS_VERIFIER=v;
+walletDeployer=WalletDeployer(wd);registryDeployer=RegistryDeployer(rd);
+identityModule=idm;signingQueue=q;storageLedger=st;}
+function _createAddr(address d,uint256 n)internal pure returns(address){
+bytes memory r=n<128?abi.encodePacked(bytes1(0xd6),bytes1(0x94),d,bytes1(uint8(n)))
+:abi.encodePacked(bytes1(0xd7),bytes1(0x94),d,bytes1(0x81),bytes1(uint8(n)));
+return address(uint160(uint256(keccak256(r))));}
+function predictRegistry()public view returns(address){return _createAddr(address(registryDeployer),registryDeployer.deployCount()+1);}
+function predictWallet()public view returns(address){return _createAddr(address(walletDeployer),walletDeployer.deployCount()+1);}
+function createWallet(bytes32 pk,bytes32 succ,bytes32 ipk,bytes32 isucc)external returns(address wallet,address registry){
+require(IIdentityGate(identityModule).canCreateVault(msg.sender),"enroll first");address pw=predictWallet();
+registry=registryDeployer.deploy(WOTS_VERIFIER,pw,ipk,isucc);
+wallet=walletDeployer.deploy(ENTRY_POINT_V07,WOTS_VERIFIER,registry,pk,succ,identityModule,signingQueue,storageLedger,msg.sender);
+require(wallet==pw);uint256 id=pairCount++;walletOfPair[id]=wallet;registryOfPair[id]=registry;
+emit WalletCreated(id,wallet,registry,msg.sender);}
+function hasAdmin()external pure returns(bool){return false;}
+function exitNeverBlocked()external pure returns(bool){return true;}}

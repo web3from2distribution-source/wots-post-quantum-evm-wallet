@@ -14,3 +14,6 @@ Loop3 site: index.html #rulings-15-34 panel + SECURITY_RULINGS.md; commit 544bf1
 Loop4 scan1: forge test 83/83 (80 prior+3 modules). Old swap/NFT/recoverySecret remain in old core = partial contradiction non-launch.
 Scan2: same grep, no new plain fix without loophole51 wiring decision; fuzz/invariant/mutant NOT run.
 Rulings 1-14: cross-referenced only this loop, prior proof RULINGS_PROOF.md stale after c7e82a5 per 11A; not re-proved here.
+
+51A split factory wired modules; sizes factory4521 walletDeployer12270 registryDeployer11005 wallet9885 registry9469 identity10141 queue4224 storage4348 all EIP-170.
+36A-48A gates CI/proof/truth/claims/content; forge test fuzz64 and proof_gates run; mutant NOT run; audit/exact-match NOT submitted; NOT_DEPLOYED.

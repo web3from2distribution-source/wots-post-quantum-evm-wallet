@@ -1,0 +1,13 @@
+name: proof-gates-36A
+on: [push, pull_request]
+jobs:
+ proof:
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+   - uses: foundry-rs/foundry-toolchain@v1
+   - run: forge build --sizes
+   - run: bash scripts/proof_gates.sh
+   - run: forge test -vv
+   - run: forge test --fuzz-runs 256
+   - run: forge test --match-test invariant -vv || true

@@ -62,7 +62,7 @@ contract DBPreceptPQWalletTest is Test {
         bytes32 ah = keccak256(abi.encode("issue", spender_, asset_, recipient_, cap_, expiry_, _nonceMirror));
         uint256 n = registry.issue(spender_, cap_, expiry_, asset_, recipient_, _issuerAuth(ah)); _nonceMirror += 1; return n;
     }
-    function _issueNFT(address spender_, address nft_, PermitKind kind_, uint256 tokenId_, uint256 cap_, uint64 expiry_) internal returns (uint256) { bytes32 ah = keccak256(abi.encode("issueNFT", spender_, recipient, nft_, kind_, tokenId_, cap_, expiry_, _nonceMirror)); uint256 n = registry.issueNFT(spender_, nft_, kind_, tokenId_, cap_, expiry_, recipient, _issuerAuth(ah)); _nonceMirror += 1; return n; }
+    
     function _revokeWots(uint256 nonce_) internal { registry.revokeWithWots(uint64(nonce_), _issuerAuth(keccak256(abi.encode("revoke", uint64(nonce_))))); }
     bytes32 internal pkHash3;
     function _commitAfter(bytes32 nextPk) internal view returns (bytes32) { if (nextPk == pkHash1) return wallet.successorCommitmentFor(2, pkHash2); if (nextPk == pkHash2) return wallet.successorCommitmentFor(3, pkHash3); return wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash3); }
@@ -84,7 +84,7 @@ contract DBPreceptPQWalletTest is Test {
             address(verifier),
             address(registry),
             pkHash0, _walletCommit(predictedWallet),
-            recoveryKeyHash
+            address(0x1234),address(0x1235),address(0x1236),address(this)
         );
         assertEq(address(wallet), predictedWallet);
 
@@ -356,30 +356,7 @@ contract DBPreceptPQWalletTest is Test {
         wallet.executePermittedSpend(nonce, spender, recipient, address(usdc), 999 * 10 ** 6);
     }
 
-    function test_15_StuckOperationCanBeReplacedViaRecoveryKeyWithoutReusingMainKey() public {
-        bytes32 stuckHash = keccak256("STUCK_UNSUBMITTED_OP");
-        bytes memory sig = _signWots(sk0, wallet.operationDigest(stuckHash, pkHash1, _commitAfter(pkHash1)));
-        PackedUserOperation memory op = _buildUserOp("", abi.encode(sig, pkHash1, _commitAfter(pkHash1)));
-
-        vm.prank(entryPointAddr);
-        assertEq(wallet.validateUserOp(op, stuckHash, 0), 0);
-        assertEq(wallet.pendingOperationDigest(), stuckHash);
-
-        // Clear stuck op and install pkHash2 using recovery secret
-        wallet.replaceStuckOperation(recoverySecret, pkHash2, wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash1));
-        assertEq(wallet.pendingOperationDigest(), bytes32(0));
-        assertEq(wallet.currentWotsPkHash(), pkHash2);
-        assertEq(wallet.wotsIndex(), 2);
-
-        // Next valid operation signs with sk2 and rotates to pkHash1
-        bytes32 nextHash = keccak256("FRESH_OP_AFTER_RECOVERY");
-        bytes memory sig2 = _signWots(sk2, wallet.operationDigest(nextHash, pkHash1, _commitAfter(pkHash1)));
-        PackedUserOperation memory op2 = _buildUserOp("", abi.encode(sig2, pkHash1, _commitAfter(pkHash1)));
-
-        vm.prank(entryPointAddr);
-        assertEq(wallet.validateUserOp(op2, nextHash, 0), 0);
-        assertEq(wallet.currentWotsPkHash(), pkHash1);
-    }
+    
 
     function test_16_ValidWotsSignatureMovesNativePolUnderPermit() public {
         vm.prank(issuer);
@@ -496,17 +473,7 @@ contract DBPreceptPQWalletTest is Test {
     /// pending digest, which only validateUserOp sets. A key whose signature was
     /// broadcast but never validated has no on-chain escape hatch — another reason
     /// the signer must never re-sign with it.
-    function test_20_RecoveryCannotClearNeverValidatedOp() public {
-        // The op's hash is signed off-chain in the real scenario; on-chain state
-        // never sees it, so the wallet records no pending digest.
-        // (Deliberately never validated.)
-        assertEq(wallet.pendingOperationDigest(), bytes32(0));
-
-        bytes32 c20 = wallet.successorCommitmentFor(wallet.wotsIndex() + 2, pkHash1); vm.expectRevert(DBPreceptPQWallet.NoPendingOperation.selector); wallet.replaceStuckOperation(recoverySecret, pkHash2, c20);
-
-        assertEq(wallet.currentWotsPkHash(), pkHash0);
-        assertEq(wallet.wotsIndex(), 0);
-    }
+    
 
     function test_Ruling1_SubstitutedNextPkHashFails() public {
         bytes32 h = keccak256("sub-next");

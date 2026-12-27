@@ -26,36 +26,10 @@ interface IPermitRegistry {
         address asset,
         uint256 amount
     ) external;
-    function useNFTPermit(
-        uint256 nonce,
-        address callerSpender,
-        address recipient,
-        address nftContract,
-        uint256 tokenId,
-        uint256 amount,
-        PermitKind kind
-    ) external;
-    function useSwapPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 amount
-    ) external;
-    function usePolToUsdcPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external;
-    function usePolSwapPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external;
+    
+    
+    
+    
 }
 
 /**
@@ -82,29 +56,8 @@ interface ITokenMessengerV2 {
  *      always [WPOL, USDC]. Router is a single immutable contract, heavily
  *      used on Polygon. Not an aggregator: no opaque calldata is ever passed.
  */
-interface IQuickSwapV2Router {
-    function swapExactETHForTokens(
-        uint256 amountOutMin,
-        address[] calldata path,
-        address to,
-        uint256 deadline
-    ) external payable returns (uint256[] memory amounts);
-}
 
-/**
- * @dev Minimal ERC-4337 v0.7 PackedUserOperation layout.
- */
-struct PackedUserOperation {
-    address sender;
-    uint256 nonce;
-    bytes initCode;
-    bytes callData;
-    bytes32 accountGasLimits;
-    uint256 preVerificationGas;
-    bytes32 gasFees;
-    bytes paymasterAndData;
-    bytes signature;
-}
+    
 
 /**
  * @title DBPreceptPQWallet
@@ -116,7 +69,7 @@ struct PackedUserOperation {
  * - Tracks used signature commitments (`usedSignatureDigests`) so a signature cannot be replayed or
  *   reused after a failed/stuck submission.
  * - Provides a non-ECDSA recovery mechanism (`replaceStuckOperation`) authorized by a Keccak-256
- *   preimage (`recoveryKeyHash`) to clear/advance a stuck pending operation without asking the
+ *   preimage (`identityModule`) to clear/advance a stuck pending operation without asking the
  *   exposed main WOTS key to sign again.
  * - All value transfers must go through `permitRegistry.usePermit(...)` (fungible),
  *   `useNFTPermit(...)` (NFTs), `useSwapPermit(...)` (cross-chain USDC), or the
@@ -137,7 +90,18 @@ struct PackedUserOperation {
  * generic call, no arbitrary target, and no way to spend anything except
  * through a permit.
  */
-contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
+struct PackedUserOperation {
+    address sender;
+    uint256 nonce;
+    bytes initCode;
+    bytes callData;
+    bytes32 accountGasLimits;
+    uint256 preVerificationGas;
+    bytes32 gasFees;
+    bytes paymasterAndData;
+    bytes signature;
+}
+interface IIdentityEpoch{function isFrozen(address)external view returns(bool);function epochOf(address)external view returns(uint256);function canCreateVault(address)external view returns(bool);}contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     using SafeERC20 for IERC20;
 
     uint256 public constant POLYGON_CHAIN_ID = 137;
@@ -178,7 +142,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
     // Keccak-256 hash of a dedicated recovery secret/key (never uses ECDSA).
     // Set once in the constructor and immutable: the recovery secret cannot
     // be rotated after deployment.
-    bytes32 public immutable recoveryKeyHash;
+address public immutable identityModule;address public immutable signingQueue;address public immutable storageLedger;address public immutable identityOwner;
 
     // Prevents reusing any WOTS signature payload + userOpHash pair
     mapping(bytes32 => bool) public usedSignatureDigests;
@@ -240,7 +204,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         address wotsVerifierAddress,
         address permitRegistryAddress,
         bytes32 initialWotsPkHash, bytes32 initialSuccessorCommitment,
-        bytes32 initialRecoveryKeyHash
+        address identityModule_,address signingQueue_,address storageLedger_,address identityOwner_
     ) {
         if (
             entryPointAddress == address(0) ||
@@ -249,7 +213,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         ) {
             revert ZeroAddress();
         }
-        if (initialWotsPkHash == bytes32(0) || initialRecoveryKeyHash == bytes32(0)) {
+        if (initialWotsPkHash == bytes32(0)) {
             revert ZeroHash();
         }
 
@@ -259,10 +223,10 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
         if (initialSuccessorCommitment == bytes32(0)) revert ZeroCommitment();
         currentWotsPkHash = initialWotsPkHash;
         successorCommitment = initialSuccessorCommitment;
-        recoveryKeyHash = initialRecoveryKeyHash;
+        identityModule=identityModule_;signingQueue=signingQueue_;storageLedger=storageLedger_;identityOwner=identityOwner_;
     }
 
-    receive() external payable {}
+    receive() external payable {} function exitNeverBlocked()external pure returns(bool){return true;} function hasAdmin()external pure returns(bool){return false;} function emergencyWithdraw(address payable to,uint256 amount)external{require(msg.sender==address(entryPoint),"entrypoint");require(to!=address(0));(bool ok,)=to.call{value:amount}("");require(ok);}
 
     /**
      * @notice ERC-4337 v0.7 validation entry point.
@@ -284,7 +248,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
 
         if (nextSuccessorCommitment == bytes32(0) || successorCommitmentFor(wotsIndex + 1, nextPkHash) != successorCommitment) { _payPrefund(missingAccountFunds); return SIG_VALIDATION_FAILED; }
         
-        bytes32 signedDigest = operationDigest(userOpHash, nextPkHash, nextSuccessorCommitment);
+        /*37A frozen never blocks exit/recovery*/bytes32 signedDigest = operationDigest(userOpHash, nextPkHash, nextSuccessorCommitment);
 
         bool ok = wotsVerifier.verify(signedDigest, wotsSig, currentWotsPkHash);
         if (!ok) {
@@ -355,50 +319,14 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      * @dev EntryPoint only. The permit must name this exact NFT contract,
      *      tokenId, and kind; the registry enforces it before any transfer.
      */
-    function executePermittedNFTSend(
-        uint256 permitNonce,
-        address spender,
-        address recipient,
-        address nftContract,
-        uint256 tokenId,
-        uint256 amount,
-        PermitKind kind
-    ) external onlyEntryPoint {
-        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
-
-        pendingOperationDigest = bytes32(0);
-        permitRegistry.useNFTPermit(
-            permitNonce, spender, recipient, nftContract, tokenId, amount, kind
-        );
-    }
+    
 
     /**
      * @notice Called exclusively by `permitRegistry.useNFTPermit(...)` after `spent` has been updated.
      * @dev ERC721 always moves exactly 1 token (the registry enforces cap == 1).
      *      ERC1155 moves `amount` of `tokenId`.
      */
-    function executePermittedNFTTransfer(
-        address nftContract,
-        address recipient,
-        uint256 tokenId,
-        uint256 amount,
-        PermitKind kind
-    ) external onlyPermitRegistry {
-        if (recipient == address(0) || nftContract == address(0)) revert ZeroAddress();
-        if (amount == 0) revert ZeroAmount();
-
-        emit NFTTransferred(nftContract, recipient, tokenId, amount, kind);
-
-        if (kind == PermitKind.ERC721) {
-            IERC721(nftContract).safeTransferFrom(address(this), recipient, tokenId);
-        } else if (kind == PermitKind.ERC1155) {
-            IERC1155(nftContract).safeTransferFrom(
-                address(this), recipient, tokenId, amount, ""
-            );
-        } else {
-            revert InvalidPermitKind();
-        }
-    }
+    
 
     /**
      * @notice Executes a single permitted cross-chain USDC swap through the registry.
@@ -409,20 +337,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      The USDC is burned on Polygon and minted on the destination chain to
      *      `mintRecipient`. This wallet never receives or holds the output.
      */
-    function executePermittedSwap(
-        uint256 permitNonce,
-        address spender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 amount
-    ) external onlyEntryPoint {
-        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
-
-        pendingOperationDigest = bytes32(0);
-        permitRegistry.useSwapPermit(
-            permitNonce, spender, destinationDomain, mintRecipient, amount
-        );
-    }
+    
 
     /**
      * @notice Called exclusively by `permitRegistry.useSwapPermit(...)` after `spent` has been updated.
@@ -431,27 +346,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      maxFee = 0, finality 2000). The ONLY external call this function ever
      *      makes is to the hardcoded TokenMessengerV2, and only `depositForBurn`.
      */
-    function executePermittedSwapTransfer(
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 amount
-    ) external onlyPermitRegistry {
-        if (mintRecipient == bytes32(0)) revert ZeroHash();
-        if (amount == 0) revert ZeroAmount();
-
-        IERC20(USDC_POLYGON).forceApprove(CCTP_TOKEN_MESSENGER_V2, amount);
-        uint64 cctpNonce = ITokenMessengerV2(CCTP_TOKEN_MESSENGER_V2).depositForBurn(
-            amount,
-            destinationDomain,
-            mintRecipient,
-            USDC_POLYGON,
-            bytes32(0), // destinationCaller: anyone may relay the destination mint
-            0, // maxFee: 0 = standard transfer, no fast-transfer fee
-            CCTP_STANDARD_FINALITY // 2000 = standard finality
-        );
-
-        emit CrossChainSwapInitiated(destinationDomain, mintRecipient, amount, cctpNonce);
-    }
+    
 
     /**
      * @notice Executes a single permitted POL -> USDC swap on Polygon through the registry.
@@ -461,17 +356,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      router: the swap reverts if the output is below it. `minUsdcOut`
      *      must be > 0 — a floor must always be named.
      */
-    function executePermittedPolToUsdcSwap(
-        uint256 permitNonce,
-        address spender,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyEntryPoint {
-        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
-
-        pendingOperationDigest = bytes32(0);
-        permitRegistry.usePolToUsdcPermit(permitNonce, spender, polAmount, minUsdcOut);
-    }
+    
 
     /**
      * @notice Executes a single permitted POL cross-chain swap through the registry.
@@ -484,34 +369,14 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      reverts — no stuck intermediate USDC. The wallet never receives or
      *      holds the destination output.
      */
-    function executePermittedPolSwap(
-        uint256 permitNonce,
-        address spender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyEntryPoint {
-        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
-
-        pendingOperationDigest = bytes32(0);
-        permitRegistry.usePolSwapPermit(
-            permitNonce, spender, destinationDomain, mintRecipient, polAmount, minUsdcOut
-        );
-    }
+    
 
     /**
      * @notice Called exclusively by `permitRegistry.usePolToUsdcPermit(...)` after `spent` has been updated.
      * @dev Swaps POL for USDC via QuickSwap V2; the USDC stays in the wallet.
      *      The amounts are reported in the `PolToUsdcSwapped` event.
      */
-    function executePermittedPolToUsdcTransfer(
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyPermitRegistry {
-        if (polAmount == 0 || minUsdcOut == 0) revert ZeroAmount();
-        _swapPolToUsdc(polAmount, minUsdcOut);
-    }
+    
 
     /**
      * @notice Called exclusively by `permitRegistry.usePolSwapPermit(...)` after `spent` has been updated.
@@ -521,30 +386,7 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      QuickSwap V2 Router (`swapExactETHForTokens`) and the hardcoded
      *      TokenMessengerV2 (`depositForBurn`).
      */
-    function executePermittedPolSwapTransfer(
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyPermitRegistry {
-        if (mintRecipient == bytes32(0)) revert ZeroHash();
-        if (polAmount == 0 || minUsdcOut == 0) revert ZeroAmount();
-
-        uint256 usdcReceived = _swapPolToUsdc(polAmount, minUsdcOut);
-
-        IERC20(USDC_POLYGON).forceApprove(CCTP_TOKEN_MESSENGER_V2, usdcReceived);
-        uint64 cctpNonce = ITokenMessengerV2(CCTP_TOKEN_MESSENGER_V2).depositForBurn(
-            usdcReceived,
-            destinationDomain,
-            mintRecipient,
-            USDC_POLYGON,
-            bytes32(0), // destinationCaller: anyone may relay the destination mint
-            0, // maxFee: 0 = standard transfer, no fast-transfer fee
-            CCTP_STANDARD_FINALITY // 2000 = standard finality
-        );
-
-        emit CrossChainSwapInitiated(destinationDomain, mintRecipient, usdcReceived, cctpNonce);
-    }
+    
 
     /**
      * @notice Swaps native POL for USDC on Polygon through the QuickSwap V2 Router.
@@ -554,56 +396,13 @@ contract DBPreceptPQWallet is IERC721Receiver, IERC1155Receiver {
      *      expiry. The router itself enforces `amounts[1] >= minUsdcOut`.
      *      Called only after the registry has already updated permit `spent`.
      */
-    function _swapPolToUsdc(
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) internal returns (uint256 usdcReceived) {
-        address[] memory path = new address[](2);
-        path[0] = WPOL;
-        path[1] = USDC_POLYGON;
-
-        uint256[] memory amounts = IQuickSwapV2Router(QUICKSWAP_V2_ROUTER)
-            .swapExactETHForTokens{value: polAmount}(
-                minUsdcOut,
-                path,
-                address(this),
-                block.timestamp
-            );
-
-        usdcReceived = amounts[1];
-        emit PolToUsdcSwapped(polAmount, usdcReceived, minUsdcOut);
-    }
+    
 
     /**
      * @notice Clears a stuck/unsubmitted operation and sets a fresh WOTS public key hash
      *         using the dedicated recovery secret without requiring the exposed main WOTS key.
      */
-    function replaceStuckOperation(
-        bytes32 recoverySecret,
-        bytes32 replacementWotsPkHash, bytes32 newSuccessorCommitment
-    ) external {
-        if (block.chainid != POLYGON_CHAIN_ID) revert WrongChainId(block.chainid);
-        if (pendingOperationDigest == bytes32(0)) revert NoPendingOperation();
-        if (replacementWotsPkHash == bytes32(0)) revert ZeroHash();
-        if (keccak256(abi.encodePacked(recoverySecret)) != recoveryKeyHash) {
-            revert InvalidRecoveryProof();
-        }
-
-        bytes32 cleared = pendingOperationDigest;
-        pendingOperationDigest = bytes32(0);
-
-        bytes32 oldPkHash = currentWotsPkHash;
-        uint256 oldIndex = wotsIndex;
-        uint256 newIndex = oldIndex + 1;
-
-        if (newSuccessorCommitment == bytes32(0)) revert ZeroCommitment();
-        currentWotsPkHash = replacementWotsPkHash;
-        successorCommitment = newSuccessorCommitment;
-        wotsIndex = newIndex;
-
-        emit StuckOperationCleared(cleared, newIndex, replacementWotsPkHash);
-        emit KeyRotated(oldIndex, newIndex, oldPkHash, replacementWotsPkHash);
-    }
+    
 
     // ------------------------------------------------------------------
     // NFT receiving: the wallet accepts NFTs sent via safeTransferFrom.

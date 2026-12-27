@@ -171,39 +171,7 @@ contract DBPreceptPermitRegistry {
      * @dev Pins the NFT contract AND the tokenId at issuance (see header note).
      *      ERC721 permits must have cap == 1. ERC1155 permits carry a quantity cap.
      */
-    function issueNFT(
-        address spender,
-        address nftContract,
-        PermitKind kind,
-        uint256 tokenId,
-        uint256 cap,
-        uint64 expiry
-    , address recipient, bytes calldata issuerAuth) external returns (uint256 nonce) { _authorizeIssuer(keccak256(abi.encode("issueNFT", spender, recipient, nftContract, kind, tokenId, cap, expiry, nextNonce)), issuerAuth); 
-        if (spender == address(0) || nftContract == address(0) || recipient == address(0)) revert ZeroAddress();
-        if (kind == PermitKind.Fungible) revert InvalidPermitKind();
-        if (cap == 0) revert ZeroCap();
-        if (kind == PermitKind.ERC721 && cap != 1) revert InvalidCapForERC721();
-        if (expiry <= block.timestamp) revert ExpiredTimestamp();
-
-        nonce = nextNonce;
-        unchecked {
-            nextNonce = nonce + 1;
-        }
-
-        permits[nonce] = Permit({
-            spender: spender, recipient: recipient, recipientHash: bytes32(uint256(uint160(recipient))),
-            asset: nftContract,
-            cap: cap,
-            spent: 0,
-            expiry: expiry,
-            nonce: nonce,
-            revoked: false,
-            kind: kind,
-            tokenId: tokenId
-        });
-
-        emit PermitNFTIssued(nonce, spender, nftContract, kind, tokenId, cap, expiry);
-    }
+    
 
     /**
      * @notice Permanently revokes a permit. Callable by current issuer or the permit's named spender.
@@ -273,32 +241,7 @@ contract DBPreceptPermitRegistry {
      *      The permit's kind and tokenId must match exactly; the NFT contract was
      *      pinned at issuance and is enforced by the asset-binding check.
      */
-    function useNFTPermit(
-        uint256 nonce,
-        address callerSpender,
-        address recipient,
-        address nftContract,
-        uint256 tokenId,
-        uint256 amount,
-        PermitKind kind
-    ) external onlyWallet {
-        if (recipient == address(0) || nftContract == address(0)) revert ZeroAddress();
-        if (amount == 0) revert ZeroCap();
-        if (kind == PermitKind.Fungible) revert InvalidPermitKind();
-
-        Permit storage p = permits[nonce];
-        if (p.nonce == 0) revert PermitNotFound();
-        if (p.kind != kind) revert InvalidPermitKind();
-        if (p.tokenId != tokenId) revert TokenIdMismatch();
-
-        _consumePermit(nonce, callerSpender, nftContract, bytes32(uint256(uint160(recipient))), amount);
-
-        emit PermitUsed(nonce, callerSpender, recipient, nftContract, amount, p.cap - p.spent);
-
-        IDBPreceptSpendTarget(wallet).executePermittedNFTTransfer(
-            nftContract, recipient, tokenId, amount, kind
-        );
-    }
+    
 
     /**
      * @notice Consumes a fungible USDC permit, then instructs the wallet to burn
@@ -309,31 +252,7 @@ contract DBPreceptPermitRegistry {
      *      destination address (low 160 bits of `mintRecipient`); the wallet
      *      emits the full cross-chain details separately.
      */
-    function useSwapPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 amount
-    ) external onlyWallet {
-        if (mintRecipient == bytes32(0)) revert ZeroAddress();
-        if (amount == 0) revert ZeroCap();
-
-        Permit storage p = permits[nonce];
-        if (p.nonce == 0) revert PermitNotFound();
-        if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
-
-        _consumePermit(nonce, callerSpender, USDC_POLYGON, mintRecipient, amount);
-
-        address destinationRecipient = address(uint160(uint256(mintRecipient)));
-        emit PermitUsed(
-            nonce, callerSpender, destinationRecipient, USDC_POLYGON, amount, p.cap - p.spent
-        );
-
-        IDBPreceptSpendTarget(wallet).executePermittedSwapTransfer(
-            destinationDomain, mintRecipient, amount
-        );
-    }
+    
 
     /**
      * @notice Consumes a fungible POL permit, then instructs the wallet to swap
@@ -341,27 +260,7 @@ contract DBPreceptPermitRegistry {
      *         the wallet. The permit must be a fungible permit bound to native
      *         POL (a permit already bound to another asset reverts).
      */
-    function usePolToUsdcPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyWallet {
-        if (polAmount == 0) revert ZeroCap();
-        if (minUsdcOut == 0) revert ZeroCap();
-
-        Permit storage p = permits[nonce];
-        if (p.nonce == 0) revert PermitNotFound();
-        if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
-
-        _consumePermit(nonce, callerSpender, NATIVE_POL, bytes32(0), polAmount);
-
-        emit PermitUsed(
-            nonce, callerSpender, wallet, NATIVE_POL, polAmount, p.cap - p.spent
-        );
-
-        IDBPreceptSpendTarget(wallet).executePermittedPolToUsdcTransfer(polAmount, minUsdcOut);
-    }
+    
 
     /**
      * @notice Consumes a fungible POL permit, then instructs the wallet to swap
@@ -373,33 +272,7 @@ contract DBPreceptPermitRegistry {
      *         emitted `PermitUsed` event is the EVM destination address (low
      *         160 bits of `mintRecipient`).
      */
-    function usePolSwapPermit(
-        uint256 nonce,
-        address callerSpender,
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external onlyWallet {
-        if (mintRecipient == bytes32(0)) revert ZeroAddress();
-        if (polAmount == 0) revert ZeroCap();
-        if (minUsdcOut == 0) revert ZeroCap();
-
-        Permit storage p = permits[nonce];
-        if (p.nonce == 0) revert PermitNotFound();
-        if (p.kind != PermitKind.Fungible) revert InvalidPermitKind();
-
-        _consumePermit(nonce, callerSpender, NATIVE_POL, mintRecipient, polAmount);
-
-        address destinationRecipient = address(uint160(uint256(mintRecipient)));
-        emit PermitUsed(
-            nonce, callerSpender, destinationRecipient, NATIVE_POL, polAmount, p.cap - p.spent
-        );
-
-        IDBPreceptSpendTarget(wallet).executePermittedPolSwapTransfer(
-            destinationDomain, mintRecipient, polAmount, minUsdcOut
-        );
-    }
+    
 
     function remaining(uint256 nonce) external view returns (uint256) {
         Permit storage p = permits[nonce];
@@ -419,26 +292,8 @@ contract DBPreceptPermitRegistry {
 
 interface IDBPreceptSpendTarget {
     function executePermittedTransfer(address asset, address recipient, uint256 amount) external;
-    function executePermittedNFTTransfer(
-        address nftContract,
-        address recipient,
-        uint256 tokenId,
-        uint256 amount,
-        PermitKind kind
-    ) external;
-    function executePermittedSwapTransfer(
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 amount
-    ) external;
-    function executePermittedPolToUsdcTransfer(
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external;
-    function executePermittedPolSwapTransfer(
-        uint32 destinationDomain,
-        bytes32 mintRecipient,
-        uint256 polAmount,
-        uint256 minUsdcOut
-    ) external;
+    
+    
+    
+    
 }

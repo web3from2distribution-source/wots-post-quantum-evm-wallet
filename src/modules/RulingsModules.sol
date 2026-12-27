@@ -24,3 +24,22 @@ function executeNormalRecovery(address id,bytes32 h)external{require(proofCount[
 function startOverride(address id,bytes32 sid,bytes32 vid)external{require(sid!=bytes32(0)&&vid!=bytes32(0)&&bodyProofCount[id]>=2,"override");overrides[id]=Override(sid,vid,block.timestamp+72 hours,true,false);ids[id].frozen=true;emit OverrideStarted(id,block.timestamp+72 hours);}
 function cancelOverride(address id)external{require(msg.sender==id,"owner");overrides[id].cancelled=true;overrides[id].active=false;ids[id].frozen=false;}function executeOverride(address id,bytes32 h)external{Override storage o=overrides[id];require(o.active&&!o.cancelled&&block.timestamp>=o.executeAfter,"72h");_rotate(id,h);}
 function duressFreeze(address id)external{require(ids[id].enrolled,"enroll");ids[id].frozen=true;}function epochOf(address id)external view returns(uint256){return ids[id].epoch;}function isFrozen(address id)external view returns(bool){return ids[id].frozen;}function isolationBlocksRecovery()external pure returns(bool){return false;}}
+contract BavContentVault{
+enum Act{Play,Send,Pin} struct Item{bytes32 commitment;bytes32 encryptedMeta;uint256 size;uint256 version;bool trashed;bool deleted;uint256 chunks;}
+mapping(address=>mapping(bytes32=>bool))public seenPerAccount;mapping(address=>Item[])public items;
+mapping(address=>uint256)public quotaBytes;mapping(address=>uint256)public usedBytes;mapping(address=>uint256)public windowStart;mapping(address=>uint256)public windowCount;
+function setQuota(uint256 q)external{quotaBytes[msg.sender]=q;}
+function addOpaque(bytes32 c,bytes32 meta,uint256 size,uint256 chunks)external returns(uint256 id){
+require(c!=bytes32(0)&&size>0&&chunks>0);require(!seenPerAccount[msg.sender][c],"per-account dedupe 43A");
+require(quotaBytes[msg.sender]==0||usedBytes[msg.sender]+size<=quotaBytes[msg.sender],"quota 45A");
+seenPerAccount[msg.sender][c]=true;usedBytes[msg.sender]+=size;
+items[msg.sender].push(Item(c,meta,size,1,false,false,chunks));id=items[msg.sender].length-1;}
+function newVersion(uint256 id,bytes32 c,bytes32 meta,uint256 size)external{Item storage i=items[msg.sender][id];require(!i.deleted);i.commitment=c;i.encryptedMeta=meta;i.size=size;i.version++;}
+function trash(uint256 id)external{items[msg.sender][id].trashed=true;}
+function restore(uint256 id)external{Item storage i=items[msg.sender][id];require(!i.deleted);i.trashed=false;}
+function deleteFinal(uint256 id)external{Item storage i=items[msg.sender][id];require(i.trashed,"trash first 44A");i.deleted=true;i.commitment=bytes32(0);i.encryptedMeta=bytes32(0);}
+function pairedAction(Act a,bytes32 wotsPk,address wallet,bytes32 nftCommitment)external pure returns(bytes32){require(wotsPk!=bytes32(0)&&wallet!=address(0)&&nftCommitment!=bytes32(0));return keccak256(abi.encode("BAV_CONTENT_39A",a,wotsPk,wallet,nftCommitment));}
+function vaultUnlocksContent()external pure returns(bool){return false;}function contentUnlocksVault()external pure returns(bool){return false;}
+function previewAllowed()external pure returns(bool){return false;}function downloadOnly()external pure returns(bool){return true;}
+function scansEncryptedFiles()external pure returns(bool){return false;}
+function exportAnytime()external pure returns(bool){return true;}}
