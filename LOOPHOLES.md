@@ -1,11 +1,34 @@
-# Loophole register
-Open rulings 15-49 are cross-referenced, not decided. Ruling 50 decided 50A+B (MetaMask quick create/open/pay only, never issuer/recovery root). New distinct loopholes start at 51. Each: evidence / options / effects / risks / recommendation.
+# Current open/partial items (NOT_DEPLOYED)
 
-51 Factory 40478B > EIP-170 24576B, undeployable. Options: split creation via minimal proxies/libraries/separate deployers. Risk: redesign changes addresses/trust. Recommend decide before deployment; proof stale after change.
-52 Standalone identity recovery remains vs 9A/13C/50A. Options: remove after Information Bank recovery specified; gate institutional funding on identity link. Risk: leaked secret replaces key. Recommend ruling on enrollment minimum + recovery ceremony (14/17 open parts).
-53 POL-to-USDC internal leg uses recipient-hash sentinel; final recipient enforced only on bridge leg, internal leg ends in wallet custody. Options: pin wallet as explicit recipient for internal permits; separate permit kind. Risk: permit reuse confusion. Recommend explicit internal-recipient pinning in next generation.
-54 WOTS preflight exposure: invalid op/permit reverts atomically but revealed signature must never be reused; clients must syncState/issuerSyncState and simulate before signing. Options: client-side mandatory simulation + spent-key ledger. Risk: desync/reuse. Recommend enforce in site (5A).
-55 Removed-path/NFT-use code exists though 12C excludes from launch core. Options: remove from launch bytecode vs mark non-launch. Risk: larger attack surface/size. Recommend remove/disable in launch generation, modules later.
-56 Storage/BAV subscription, document vault, biometric enrollment not implemented; charging/custody claims must not be made. Options: specify module + pricing exactness. Risk: operator custody drift. Recommend separate ruled module.
-57 Verification: no exact-match PolygonScan proof for new generation; old deployment unverified for rulings. Options: 10A checklist at deployment. Risk: false verified claims. Recommend block onboarding claims until exact match.
-58 Duplicate initial WOTS pkHash prevented in factory, but cross-factory/generation reuse and issuer-key reuse across vaults not prevented. Options: domain-separate keys per vault/generation in client; registry/wallet digests already bind addresses. Risk: cross-context signature confusion mitigated by digest binding. Recommend client key-derivation rule.
+This register replaces pre-split notes. The current implemented/remaining
+inventory and test evidence are in `RULINGS_15_34_PROOF.md`.
+
+51 Factory split, module-address propagation, constructor wiring tests, and a
+runtime-size gate are implemented in source. Confirm green local size checks
+before considering the source change complete; no deployment is authorized.
+Risk: new deployment addresses/trust graph differ from earlier generations.
+
+52 Recovery remains only partially integrated. The identity module enforces
+enrollment and recovery-state rules, but the wallet's recovery behavior and
+the trustworthiness of external proofs have not been independently validated.
+
+53 POL-to-USDC internal-leg recipient/custody semantics require review; do not
+claim a particular recipient outcome without a dedicated test and audit.
+
+54 WOTS preflight/sync behavior needs a client implementation. This repository
+has no UI or client code to require simulation or protect exposed one-time
+signatures from reuse.
+
+55 Legacy removed-path/NFT functions remain in wallet source. Their launch
+scope is not resolved by this prep task; they are not evidence of a supported
+or safe product feature.
+
+56 Storage ledger enforces local pricing and records, but wallet flows do not
+call it, `BavContentVault` is not deployed by the prep script, and no BAV UI,
+payment, or document-vault workflow is present here.
+
+57 Exact-match external verification is unsubmitted and must remain so while
+current generation status is NOT_DEPLOYED.
+
+58 Cross-factory/generation WOTS-key reuse and issuer-key reuse policy remain
+client-level gaps; no global uniqueness registry is implemented.

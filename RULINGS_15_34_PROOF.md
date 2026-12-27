@@ -1,19 +1,59 @@
-# Rulings 15-34/50/60 proof log (2026-12-26)
+# Current contracts/rulings inventory (NOT_DEPLOYED)
 
-Starting HEADs verified live: contracts 7f3bf6e, stork-wallet 028b284, bav-information-bank 6b83ca9.
-Loop1 addition: src/modules/RulingsModules.sol (29A separated: SessionPermitDigest, SigningQueue, StorageMandateLedger, IdentityRecoveryEpoch) + test/RulingsModules.t.sol.
-Scan1: forge build --sizes: IdentityRecoveryEpoch 10141B, SigningQueue 4224B, StorageMandateLedger 4348B, StorkWalletFactory 40478B margin -15902 (EIP-170, loophole51 OPEN, not shrunk/decided).
-Tests: RulingsModulesTest 3/3 pass. Full suite, fuzz, invariant, mutant: see final log / not run unless stated.
+This is the current source-tree inventory, replacing the stale pre-split and
+pre-65C size/status notes below. No deployment, gas spending, signing,
+verification submission, release, audit, or legal engagement was performed.
 
-Present in modules: 15A live challenge,16A view-only session,17A any7+2Body+isolation-not-recovery,18A orchestration-only,19 override commitments+2Body+72h/cancel/freeze,20C normal immediate,21A/22A epoch rotation no old key,23B instant revoke/delayed replace (exact delay OPEN parameter),24C no guardian variable,25A $0.45/GB/yr exact 450000 microUSD,26A core never lapses+grace,27A bounded mandate,28A commitment/size/paidUntil only,29A separated,30B enroll-before-vault gate,31A vault+epoch digest,32A queue WaitingLocating not view-only atomic/no-reuse,33A liveness+on-device-check+duress freeze,34A accessible same count,50 MetaMask quick-open only,60 StateID/video commitments only.
-Partial/missing: modules NOT wired into factory/wallet (loophole51 redesign/integration choice), on-device biometric/State-ID check (64A, no vendor) OPEN/PARTIAL, enrollment minimum OPEN (14B), roster count/State-ID replacement OPEN (24C/60), replacement exact delay OPEN (23B), old core still contains standalone identity recovery and removed-path/NFT (9A/12C contradiction, non-launch until new generation wiring), app ABI for modules not yet live.
-No deploy/gas/signing/wallet connection/verification submission/release.
+## Implemented in this repository
 
-Loop2 BAV: src/bavib/rulings.py+tests, README supersede banner, export fix; 33 tests OK; commit d58c4d2 pushed.
-Loop3 site: index.html #rulings-15-34 panel + SECURITY_RULINGS.md; commit 544bf15 pushed.
-Loop4 scan1: forge test 83/83 (80 prior+3 modules). Old removed-path/NFT/identityRecovery remain in old core = partial contradiction non-launch.
-Scan2: same grep, no new plain fix without loophole51 wiring decision; fuzz/invariant/mutant NOT run.
-Rulings 1-14: cross-referenced only this loop, prior proof RULINGS_PROOF.md stale after c7e82a5 per 11A; not re-proved here.
+- **51A / EIP-170:** `StorkWalletFactory` delegates creation to separate
+  `WalletDeployer` and `RegistryDeployer` contracts. The factory passes the
+  module addresses into each wallet, predicts the wallet address before
+  deploying its registry, and records the pair only after creation succeeds.
+  `test/StorkWalletFactory.t.sol` checks predicted addresses and the deployed
+  wallet/registry immutables end-to-end. `scripts/check_sizes.py` gates every
+  deployable artifact originating in `src/` at 24,576 runtime bytes.
+- **61A / 65C enrollment:** current 21-slot maximum is Body 8, Device 8,
+  Knowledge 1, Context 4. Vault creation requires at least 10 enrolled slots,
+  including 3 Body, 2 Device, and 2 Context. The contract enforces family caps
+  and the active-slot minimum before factory creation. Identity challenge state
+  is per account and recovery entry points are identity-caller-gated.
+- **Recovery state:** challenge-scoped proof counting, minimum seven proofs
+  including two Body proofs, epoch rotation, frozen-state checks, and a fixed
+  72-hour replacement/override delay are present in `IdentityRecoveryEpoch`.
+- **25A / 76 price arithmetic:** $0.45 per GB/year, size rounded up to MB,
+  $0.01 minimum, no refund path, and renewal starts at `max(now, paidUntil)`.
+  The one-GB quote is 450,000 micro-USD; focused tests cover minimum, rounding,
+  the exact one-GB price, and prospective renewal. Tax-included treatment is a
+  documented policy; no tax engine, payment-token integration, prepaid-credit
+  funding source, or jurisdiction logic is present.
+- **Proof/pack gates:** CI builds, checks runtime sizes, runs Foundry tests,
+  fuzz tests and the existing invariant-named tests, and checks the exact-match
+  source pack against the working Solidity files.
 
-51A split factory wired modules; sizes factory4521 walletDeployer12270 registryDeployer11005 wallet9885 registry9469 identity10141 queue4224 storage4348 all EIP-170.
-36A-48A gates CI/proof/truth/claims/content; forge test fuzz64 and proof_gates run; mutant NOT run; audit/exact-match NOT submitted; NOT_DEPLOYED.
+## Rulings still partial or unimplemented here
+
+- **64A / 66A-68A trust anchor:** `submitProof` accepts caller-supplied
+  booleans; those are not proof of liveness, on-device review, or authentic
+  State ID. Solidity cannot establish device-local ID-chip authenticity from
+  these inputs. A trusted on-device verifier/attestation interface and its
+  independent validation are absent; no vendor, external verifier, raw ID,
+  video, or face data is added on-chain.
+- **69A UI / BAV:** this repository contains no UI, app ABI client, or BAV
+  application. Queue, storage ledger, and content policy contracts are passed
+  as wallet immutables, but wallet flows do not invoke the queue or storage
+  ledger, and wallet operations do not consult the identity module's frozen
+  state. `BavContentVault` is not deployed by `script/Deploy.s.sol`. These
+  integration/UI items remain open; do not claim a working product flow.
+- **70A mutants:** no mutation-testing runner or mutant suite exists in this
+  repository. Existing Foundry fuzz/invariant-named checks do not substitute
+  for mutation testing.
+- **71A audit:** no audit has been commissioned or performed. This is an
+  approval-gated external activity, not a code task.
+- **77A legal/terms:** jurisdiction, DMCA agent, and legal review remain open;
+  no legal conclusion or outreach is represented here.
+- **Cross-repository UI/BAV claims:** external app repositories and their
+  behavior are outside this repository's scope and were not verified here.
+
+**Verification record for this change:** populate only with actual local test,
+fuzz, invariant, size, pack, and proof-gate command results before PR creation.

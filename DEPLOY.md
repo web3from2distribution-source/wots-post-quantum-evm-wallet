@@ -1,5 +1,23 @@
 # Deploying the WOTS Post-Quantum Wallet to Polygon
 
+> **Current source status: NOT_DEPLOYED; deployment-prep only.** Do not run
+> broadcast, wallet-creation, signing, or gas-spending steps from this document.
+> The dated live-deployment statements and operational walkthrough below are
+> historical notes for an earlier generation and do not describe this split
+> factory source tree. No current-generation address is claimed.
+>
+> Current split source order in `script/Deploy.s.sol`: `WOTSVerifier`,
+> `IdentityRecoveryEpoch` (fixed 72-hour replacement delay), `SigningQueue`,
+> `StorageMandateLedger`, `WalletDeployer`, `RegistryDeployer`, then
+> `StorkWalletFactory(EntryPoint, verifier, walletDeployer, registryDeployer,
+> identityModule, signingQueue, storageLedger)`. A later local-only
+> `createWallet` call predicts the wallet address, deploys its registry first
+> with `(verifier, predictedWallet, issuerPkHash, issuerSuccessorCommitment)`,
+> then deploys the wallet with `(EntryPoint, verifier, registry, initialPkHash,
+> successorCommitment, identityModule, signingQueue, storageLedger, owner)`.
+> The factory integration test checks those addresses and immutable constructor
+> values end-to-end. Keep all use local until deployment approval.
+
 Complete Foundry project for the DBPrecept post-quantum ERC-4337 wallet.
 Chain: **Polygon, chain ID 137, gas in POL.** No real funds until audited.
 
