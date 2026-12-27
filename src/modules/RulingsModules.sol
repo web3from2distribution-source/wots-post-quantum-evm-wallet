@@ -43,3 +43,5 @@ function vaultUnlocksContent()external pure returns(bool){return false;}function
 function previewAllowed()external pure returns(bool){return false;}function downloadOnly()external pure returns(bool){return true;}
 function scansEncryptedFiles()external pure returns(bool){return false;}
 function exportAnytime()external pure returns(bool){return true;}}
+// 61A enroll minimum 10 at least 3 Body 2 Device 2 Context; roster21 Body8 Device7 Knowledge2 Context4
+contract EnrollmentGate61{function enrollmentOk(uint256 b,uint256 d,uint256 k,uint256 c)external pure returns(bool){return b+d+k+c>=10&&b>=3&&d>=2&&c>=2;}}
