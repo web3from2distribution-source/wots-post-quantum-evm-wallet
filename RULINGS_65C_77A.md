@@ -1,0 +1,14 @@
+# Rulings 65C-77A (WOTS cross-reference, NOT_DEPLOYED)
+
+NOT_DEPLOYED: no deploy, gas, signing, verification submission, or Luna/Tim EVM release. Contract code is not changed by this record; any roster/ID enforcement in contracts is a partial requiring audit (71A) before deploy.
+
+- **65C** supersedes brief 65A roster20 and the 58-60 composition. Current roster21 = Body8 + Device8 + Knowledge1 (PIN) + Context4. Added Device variable: second hardware security key, distinct credential/device; same key cannot count twice.
+- **66A** Override-grade ID: issuer-signed mobile ID/ePassport chip verified on-device. Plastic scan weak enrollment Context only. No vendor.
+- **67A/68A** On-device ID/face interfaces and biometric verifier adapter (live challenge-response bound vault/session/epoch/expiry, no raw retention/on-chain) are implemented/proved in bav-information-bank; not deployed here.
+- **69A** UI panels enrollment/queue/storage/content/migration/simulation local-only where feasible; partial plainly.
+- **70A** Mutant testing + true invariant handler in bav-information-bank proof workflow; surviving mutants reported plainly.
+- **71A** Independent audit scope/package only; no contacting/spending/commissioning without Mr Redd approval.
+- **76** Storage round up MB, $0.01 minimum, no refund, tax included, renewal prospective.
+- **77A** Terms/legal prep DMCA/termination/governing law/tax; flag harmful/absolute language; no counsel contact/spend without approval; governing law/DMCA agent open.
+
+Historical text in RULINGS_58_60.md and src/RulingsModules.sol comments is superseded where it states Body8/Device7/Knowledge2/Context4.
