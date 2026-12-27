@@ -8,4 +8,4 @@ ESTP9 engine itself: WOTSVerifier.sol (signature verification), DBPreceptPQWalle
 
 Very limited logic elsewhere: StorkWalletFactory/deployers only create/predict and enroll-gate; modules only identity/queue/storage/content policy state; app/BAV only present, route, encrypt client-side and call engine ABIs. No duplicate signing, permit, or recovery-secret logic elsewhere; scan fails proof if found.
 
-Open: ESTP9 expansion/definition, license grant beyond public scrutiny, biometric/State-ID verifier, enrollment minimum, replacement delay, roster/authenticity.
+Open: ESTP9 expansion/definition, license grant beyond public scrutiny, on-device biometric/State-ID check (64A, no vendor, partial), enrollment minimum, replacement delay, roster/authenticity.
