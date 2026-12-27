@@ -1,4 +1,4 @@
-# 58C/59/60A
+# 58C/59/60A (historical; roster composition superseded by 65C roster21 Body8 Device8 Knowledge1 Context4, see RULINGS_65C_77A.md)
 58C cross-generation reuse allowed; NO reuse block added. Replay risk plain: a signature/permit from an earlier generation may be replayable in a later generation if digest/context match; claims must state this limit, designed PQ-safe/recoverable only, unaudited.
 59A Hedama later, separated button in app only, no launch-core code. Final name Hedama.
 60A State ID is a Context variable, replaces guardian. Roster21: Body8 Device7 Knowledge2 Context4. No guardian variable. State ID enrollment+recovery, not login; raw ID/video never on-chain; family/count/authenticity open.
