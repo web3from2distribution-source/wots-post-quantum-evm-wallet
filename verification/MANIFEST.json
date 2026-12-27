@@ -1,7 +1,7 @@
 {
  "status": "NOT_DEPLOYED",
- "submit": "only after Mr Redd deploy",
- "head": "f7483f5086912f26ad59ed5c4bb2800363e92d3c",
+ "source_commit": "b72419fe315ce36b524a587dc4e1d4548c3aeade",
+ "source_sha256": "045e4ab171712c43cd33712f553e651b1c15e403e289837956e1cbdde1387a8b",
  "solc": "0.8.24",
  "settings": {
   "optimizer": {
@@ -9,6 +9,9 @@
    "runs": 200
   },
   "evmVersion": "cancun",
+  "remappings": [
+   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
+  ],
   "metadata": {
    "bytecodeHash": "ipfs",
    "appendCBOR": true
@@ -25,17 +28,17 @@
   }
  },
  "constructor_args_template": {
-  "StorkWalletFactory": "entryPoint,verifier,walletDeployer,registryDeployer,identity,queue,storage (addresses, fill after deploy)",
-  "DBPreceptPQWallet": "entryPoint,verifier,registry,pk,succ,identity,queue,storage,owner",
-  "DBPreceptPermitRegistry": "verifier,wallet,pk,succ",
+  "StorkWalletFactory": "entryPoint,verifier,walletDeployer,registryDeployer,identity,queue,storage",
+  "DBPreceptPQWallet": "entryPoint,verifier,registry,pk,successorCommitment,identity,queue,storage,owner",
+  "DBPreceptPermitRegistry": "verifier,wallet,issuerPkHash,issuerSuccessorCommitment",
   "WOTSVerifier": "none",
   "WalletDeployer": "none",
   "RegistryDeployer": "none",
-  "IdentityRecoveryEpoch": "see constructor",
-  "SigningQueue": "see constructor",
-  "StorageMandateLedger": "see constructor",
-  "BavContentVault": "see constructor"
+  "IdentityRecoveryEpoch": "none (fixed 72-hour replacement delay)",
+  "SigningQueue": "none",
+  "StorageMandateLedger": "none",
+  "BavContentVault": "none"
  },
  "standard_json": "standard-json-input.json",
- "sha256": "fdfa4ef73208a5c2bdac3038da6a3486ae8fcfb516443f351d9884cd5a8712a8"
+ "sha256": "147f16cd0168756573a45a8acce6f938363102db4b22704367f037efc64ef033"
 }

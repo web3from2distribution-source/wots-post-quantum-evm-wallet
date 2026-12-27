@@ -1,24 +1,33 @@
-# Stork rulings proof (11A) and verification prep (10A)
+# Current proof and deployment-prep record
 
-Proof applies only to the exact tree in the commit containing this file. Any code change makes it stale (11A). Prior deployed generation is NOT ruling-compliant and must not be described as verified or real-fund ready.
+Applies to this working source generation only. Current status is
+**NOT_DEPLOYED**, **NOT_AUDITED**, and **NOT_VERIFIED**. No deployment, gas,
+signing, release, verification submission, audit commissioning, or legal
+engagement was performed.
 
-## Results at this tree (2026-12-26)
-- forge test: 80 passed, 0 failed; forge build succeeded (lint warnings only).
-- Sizes (runtime): DBPreceptPQWallet 17053, DBPreceptPermitRegistry 15812, StorkWalletFactory 40478, WOTSVerifier 2057 bytes.
-- BLOCKER: factory exceeds 24576-byte EIP-170 limit; not deployable as-is. Needs separate-module/factory redesign decision (loophole 51).
-- solc 0.8.24 (foundry.toml). Capture full settings before any deployment: forge config (optimizer, evm_version, bytecode_hash, remappings, libraries).
-- Fuzz/invariant/mutant: not run; do not claim.
+## Current local gates
 
-## Ruling status
-1A+B present: successor precommitment; digest binds chain/wallet/userOpHash/index/current/next/next-commitment.
-2A present: WOTS issuer with rotation/precommitment; no classical issuer EOA. MetaMask (50B) is never issuer/root.
-3A present in source only: new generation plain source, not deployed.
-4A site tranche: see stork-wallet repo.
-5A present contract-side: syncState()/issuerSyncState(), SyncState/IssuerRotated events, replay digest sets.
-6A present: permits pin spender/asset/recipient/cap/expiry at issuance; no first-use binding.
-7B present: immutable free non-payable creation; no owner/fee setters.
-8B site tranche. 9A PARTIAL/BLOCKER: standalone recovery-secret path remains pending Information Bank recovery policy (13C/14B/50A); do not claim complete.
-10A prep only: exact-match PolygonScan verification required for every contract before real-fund onboarding/verified claims; Sourcify additional only. No submission made. Record constructor args for verifier(), registry(verifier,wallet,issuerPkHash,issuerSuccessorCommitment), wallet(entryPoint,verifier,registry,initialPkHash,successorCommitment,identityKeyHash), factory(entryPoint,verifier), plus deployed bytecode hash/size/margin at deployment time.
-11A: this file; rerun compile/tests/size/settings for every HEAD and deployed bytecode.
-12C: removed-path/NFT use excluded from launch core; NFT custody only; later modules via pinned permits, exact-match verification, proof. Existing removed-path/NFT code is non-launch.
-13C/14B/50A+B: independent vaults, optional identity link (institutional tier requires link before funding/storage), BAV yearly subscription + per-data + gas for storage, recovery 7 of 21 roster incl. >=2 Body proofs, 25% biometric across 4 families; enrollment minimum open. Not implemented here; no operator custody/admin.
+- `forge build --sizes` plus `scripts/check_sizes.py` gates every deployable
+  contract artifact from `src/` at EIP-170's 24,576-byte runtime limit.
+- `python3 scripts/make_exact_match_packs.py --check` verifies that every
+  standard-JSON source byte matches current `src/**/*.sol` and vendored
+  OpenZeppelin source content, and verifies compiler settings/remapping and
+  manifest hashes.
+- `scripts/proof_gates.sh` also checks source claims, NOT_DEPLOYED status,
+  pricing assertions, and trust-anchor boundaries.
+- `.github/workflows/proof-gates.yml` runs size, pack, proof, unit/fuzz, and
+  invariant-named test commands on pushes and pull requests.
+- Exact command results for this change must be appended before the PR is
+  opened; do not reuse stale results below or in earlier proof logs.
+
+## Rulings inventory
+
+See `RULINGS_15_34_PROOF.md` for the current implemented/remaining contract
+inventory and `RULINGS_65C_77A.md` for later rulings. Earlier statements in
+this file are superseded by those records. External UI/BAV repositories,
+historical deployments, and prior audit or proof statements have not been
+revalidated in this repository.
+
+Exact-match PolygonScan/Sourcify submission remains blocked until a separately
+approved deployment exists. No current address, deployed bytecode, or
+verification result is claimed.

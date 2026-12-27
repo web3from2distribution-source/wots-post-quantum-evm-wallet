@@ -7,6 +7,7 @@ jobs:
    - uses: actions/checkout@v4
    - uses: foundry-rs/foundry-toolchain@v1
    - run: forge build --sizes
+   - run: python3 scripts/make_exact_match_packs.py --check
    - run: bash scripts/proof_gates.sh
    - run: forge test -vv
    - run: forge test --fuzz-runs 256

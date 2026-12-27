@@ -1,12 +1,12 @@
-> **Rulings 1-80 / NOT_DEPLOYED (2026-12-27):** 78A plain source public scrutiny only, ESTP9 separate. 79 dbprecept first. 80 grants/fintech HELD - no submit/outreach. Tim EVM replaces Luna (historical Luna mentions are history only); no Tim release. Hezuendama held as a later separate app. See `docs/RULINGS-78A-80.md`. This banner does not claim deployment readiness.
+> **Current source generation: NOT_DEPLOYED (2026-12-27), deployment-prep only.** No deployment, gas spending, signing, release, grant, or audit/legal claim is authorized by this source tree. Dated deployment details retained below refer to legacy historical records, not the current split-factory generation. See `DEPLOY.md` and `docs/RULINGS-78A-80.md`.
 
 > 49A plain source public; ESTP9 engine itself, very limited logic elsewhere. See ESTP9_ENGINE.md. NOT_DEPLOYED.
-> RULINGS 15-34/50/60: separated modules in src/modules/RulingsModules.sol, see RULINGS_15_34_PROOF.md. Old core removed-path/NFT use and standalone identity recovery are NON-LAUNCH contradictions (9A/12C); factory 40478B exceeds EIP-170, loophole51 open, modules not wired, not deploy-ready/audited/verified.
+> Current contracts split factory creation across `WalletDeployer` and `RegistryDeployer`; local tests verify constructor/address wiring and the size gate covers deployable source artifacts. `RULINGS_15_34_PROOF.md` records implementation and remaining off-chain gaps. This source is unaudited, unverified, and NOT_DEPLOYED.
 > WARNING (8B/3A/10A/11A/12C): Unaudited prototype, test amounts only. The deployed generation predates rulings 1-14/50 and is not ruling-compliant or exact-match verified for real funds. New-generation source in this tree is not deployed. Removed-path/NFT use is excluded from launch core (NFT custody only). MetaMask may only quick-create/open and pay gas/storage; it is never vault signing issuer or recovery root. See RULINGS_PROOF.md and LOOPHOLES.md.
 
 # DBPrecept Post-Quantum EVM Vault (Polygon — Chain ID 137)
 
-> **Status Notice:** The Stork Wallet factory is **deployed on Polygon mainnet** at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` (2026-12-10), and **three vault pairs have been created through it** (`pairCount` 3, 2026-12-11; the test vault's first withdrawal is done). An earlier-generation pair #0, created by the previous factory, has been live since 2026-12-10 (15:43 PST). This codebase is still an **unaudited prototype** — use **test amounts only**. Do **NOT** hold real funds in these contracts until a formal independent security audit is completed.
+> **Historical deployment note:** Earlier documentation records a legacy Polygon factory at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` and three legacy vault pairs in December 2026. These are not addresses or verification for the current split-factory source. Current source status remains **NOT_DEPLOYED**.
 
 ## What This Is & What Problem It Solves
 
@@ -14,15 +14,26 @@ Stork Wallet is a post-quantum vault for the EVM — built to be visited like a 
 
 This project implements that vault as a post-quantum smart contract vault for the EVM targeting **Polygon (chain ID 137)**, where gas is paid in **POL**.
 
+## Current storage pricing (rulings 25A/76)
+
+Storage is priced at **$0.45/GB/year**. Size rounds up to the next MB; the minimum charge is **$0.01**. No refunds; tax included. Renewal extends from the later of now or the existing paid-through date. The local ledger implements this pricing; no BAV UI/payment integration is included in this repository.
+
 Standard Ethereum externally owned accounts (EOAs) rely on ECDSA signatures, which are vulnerable to cryptographic break if sufficiently capable quantum computers emerge. Inspired by the conservative hash-based one-time signature approach of PQSB without altering consensus rules, this vault uses **WOTS+ (Winternitz One-Time Signature)** with **Keccak-256** and **ERC-4337 (EntryPoint v0.7)** on Polygon, paired with **DBPrecept Standard** bounded, expiring, revocable permits. The contracts are **fully immutable by design**: there is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch.
 
-## Deployed Addresses (Polygon Mainnet, Chain ID 137)
+## Historical legacy deployment notes (not current source status)
+
+The dated Polygon deployment records in this section describe an earlier
+generation. They are not addresses or deployment evidence for the current
+split-factory source and do not change the current `NOT_DEPLOYED` status.
+Do not use them to submit transactions or claim this source generation is live.
+
+## Historical addresses recorded for the legacy generation (Polygon, Chain ID 137)
 
 | Contract | Address |
 | --- | --- |
 | Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
 
-Three vault/registry pairs have been created through the current factory (`pairCount` 3, 2026-12-11). An earlier pair #0 — created by the previous factory (`0xaf0F8472A30383944D7948eaB7339859aCbC2517`), an older generation without NFT/removed-path support — has been live since **2026-12-10 15:43 PST**. New vault/registry pairs are created through the factory's `createWallet(...)`. The factory is the deployed entry point for new vaults; see `DEPLOY.md` for the factory-based deployment flow.
+Historical repository records also list three legacy pairs and an earlier factory. None of these records describe the current split-factory generation; no current-generation pair is deployed.
 
 ## How It Works
 
@@ -58,19 +69,11 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
    - **Immutability:** The contracts are fully immutable by design. There is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch.
 
-## How to Use (Factory-Deployed on Polygon Mainnet)
+## Local-only validation (do not deploy)
 
-1. Install Foundry (`forge`) and OpenZeppelin contracts (`v5.x`).
-
-2. Place `WOTSVerifier.sol`, `DBPreceptPermitRegistry.sol`, `DBPreceptPQWallet.sol`, and `StorkWalletFactory.sol` in `src/`, and `DBPreceptPQWallet.t.sol`, `DBPreceptNFTRemoved-path.t.sol`, `DBPreceptPolRemoved-path.t.sol`, and `WOTSVerifier.t.sol` in `test/`.
-
-3. Run tests locally with `forge test` (with chain ID set to `137` in test setup).
-
-4. The Stork Wallet factory is deployed on Polygon mainnet at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. Create new vault/registry pairs through the factory's `createWallet(...)` — see `DEPLOY.md` for the factory-based deployment flow. Three pairs exist on the current factory; the earlier-generation pair #0 has been live since 2026-12-10.
-
-5. The vault supports NFT sends (`executePermittedNFTTransfer` / `sendNFT`) and removed-paths (`executePermittedRemoved-path`, `removed-pathExactPolForTokens`, `removed-pathExactTokensForPol`), all gated by DBPrecept permits.
-
-6. This system is unaudited — use test amounts only. Do not hold real funds in these contracts until a formal independent security audit is complete.
+Run `forge build --sizes`, `python3 scripts/make_exact_match_packs.py --check`,
+`bash scripts/proof_gates.sh`, and `forge test` locally. Do not broadcast the
+script, submit verification, sign, or create wallets from this prep-only tree.
 
 ## Security Model & Honest Limits
 
@@ -100,4 +103,4 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
 - ***One-time key ceremony:*** Every valid signature requires rotating to a fresh WOTS public key hash, with the key-file ceremony that goes with it. Deliberate, by design.
 
-- ***Prototype / Audit Status:*** **Deployed on Polygon mainnet**, **NOT audited**, and **NOT ready for real funds** without a formal audit. Use test amounts only.
+- ***Prototype / Audit Status:*** Current split-factory source is **NOT_DEPLOYED** and **NOT_AUDITED**. No real-fund, safety, or audit claim is made.

@@ -1,6 +1,6 @@
 # 49A ESTP9 engine, plain source public
 
-Status: NOT_DEPLOYED. Designed PQ-safe/recoverable, unaudited.
+Status: NOT_DEPLOYED. Experimental WOTS-based prototype; unaudited and not security-validated.
 
 Plain source public: source in this repository is plain and public for scrutiny. License rights are as stated in LICENSE; no additional license grant is invented here.
 
@@ -8,4 +8,4 @@ ESTP9 engine itself: WOTSVerifier.sol (signature verification), DBPreceptPQWalle
 
 Very limited logic elsewhere: StorkWalletFactory/deployers only create/predict and enroll-gate; modules only identity/queue/storage/content policy state; app/BAV only present, route, encrypt client-side and call engine ABIs. No duplicate signing, permit, or recovery-secret logic elsewhere; scan fails proof if found.
 
-Open: ESTP9 expansion/definition, license grant beyond public scrutiny, on-device biometric/State-ID check (64A, no vendor, partial), enrollment minimum, replacement delay, roster/authenticity.
+Open: ESTP9 expansion/definition and license grant beyond public scrutiny; trusted on-device biometric/State-ID verification; wallet enforcement of frozen identity state; queue/storage/payment/UI integration; and independent audit.

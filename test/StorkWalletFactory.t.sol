@@ -3,12 +3,14 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import "../src/StorkWalletFactory.sol";
 import "../src/WOTSVerifier.sol";
+import "../src/DBPreceptPQWallet.sol";
+import "../src/DBPreceptPermitRegistry.sol";
 import "../src/modules/RulingsModules.sol";
 contract StorkWalletFactoryTest is Test{
-function testSplitFactoryEnrollFirst()public{
-WOTSVerifier v=new WOTSVerifier();IdentityRecoveryEpoch idm=new IdentityRecoveryEpoch(1 days);
-StorkWalletFactory f=new StorkWalletFactory(address(0x4337),address(v),address(new WalletDeployer()),address(new RegistryDeployer()),address(idm),address(new SigningQueue()),address(new StorageMandateLedger()));
-bytes32 pk=keccak256("pk");bytes32 sc=keccak256("sc");
-vm.expectRevert();f.createWallet(pk,sc,pk,sc);idm.enroll(pk);
-address pw=f.predictWallet();address pr=f.predictRegistry();
-(address w,address r)=f.createWallet(pk,sc,pk,sc);assertEq(w,pw);assertEq(r,pr);assertFalse(f.hasAdmin());assertTrue(f.exitNeverBlocked());}}
+address constant EP=address(0x4337);bytes32 constant PK=bytes32(uint256(1));bytes32 constant SC=bytes32(uint256(2));
+WOTSVerifier verifier;IdentityRecoveryEpoch identity;WalletDeployer walletDeployer;RegistryDeployer registryDeployer;SigningQueue queue;StorageMandateLedger ledger;StorkWalletFactory factory;
+function setUp()public{verifier=new WOTSVerifier();identity=new IdentityRecoveryEpoch();walletDeployer=new WalletDeployer();registryDeployer=new RegistryDeployer();queue=new SigningQueue();ledger=new StorageMandateLedger();factory=new StorkWalletFactory(EP,address(verifier),address(walletDeployer),address(registryDeployer),address(identity),address(queue),address(ledger));}
+function _enroll()internal{identity.enroll(PK);for(uint i=0;i<3;i++)identity.addSlot(i,IdentityRecoveryEpoch.Family.Body,keccak256(abi.encode("body",i)));for(uint i=3;i<5;i++)identity.addSlot(i,IdentityRecoveryEpoch.Family.Device,keccak256(abi.encode("device",i)));for(uint i=5;i<7;i++)identity.addSlot(i,IdentityRecoveryEpoch.Family.Context,keccak256(abi.encode("context",i)));for(uint i=7;i<10;i++)identity.addSlot(i,IdentityRecoveryEpoch.Family.Body,keccak256(abi.encode("extra-body",i)));}
+function _assertWiring(address walletAddress,address registryAddress)internal{DBPreceptPQWallet wallet=DBPreceptPQWallet(payable(walletAddress));DBPreceptPermitRegistry registry=DBPreceptPermitRegistry(registryAddress);assertEq(factory.ENTRY_POINT_V07(),EP);assertEq(factory.WOTS_VERIFIER(),address(verifier));assertEq(address(factory.walletDeployer()),address(walletDeployer));assertEq(address(factory.registryDeployer()),address(registryDeployer));assertEq(factory.identityModule(),address(identity));assertEq(factory.signingQueue(),address(queue));assertEq(factory.storageLedger(),address(ledger));assertEq(wallet.entryPoint(),EP);assertEq(address(wallet.wotsVerifier()),address(verifier));assertEq(address(wallet.permitRegistry()),registryAddress);assertEq(wallet.currentWotsPkHash(),PK);assertEq(wallet.successorCommitment(),SC);assertEq(wallet.identityModule(),address(identity));assertEq(wallet.signingQueue(),address(queue));assertEq(wallet.storageLedger(),address(ledger));assertEq(wallet.identityOwner(),address(this));assertEq(address(registry.verifier()),address(verifier));assertEq(registry.wallet(),walletAddress);assertEq(registry.issuerPkHash(),PK);assertEq(registry.issuerSuccessorCommitment(),SC);assertEq(walletDeployer.deployCount(),1);assertEq(registryDeployer.deployCount(),1);assertEq(factory.pairCount(),1);}
+function testSplitFactoryEnrollFirst()public{vm.expectRevert();factory.createWallet(PK,SC,PK,SC);_enroll();address predictedWallet=factory.predictWallet();address predictedRegistry=factory.predictRegistry();(address wallet,address registry)=factory.createWallet(PK,SC,PK,SC);assertEq(wallet,predictedWallet);assertEq(registry,predictedRegistry);_assertWiring(wallet,registry);assertFalse(factory.hasAdmin());assertTrue(factory.exitNeverBlocked());}
+}
