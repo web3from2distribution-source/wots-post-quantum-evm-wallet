@@ -10,4 +10,4 @@ jobs:
    - run: bash scripts/proof_gates.sh
    - run: forge test -vv
    - run: forge test --fuzz-runs 256
-   - run: forge test --match-test invariant -vv || true
+   - run: forge test --match-test invariant -vv
