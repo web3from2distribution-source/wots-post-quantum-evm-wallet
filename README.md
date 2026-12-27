@@ -81,7 +81,7 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
 ***What it does NOT protect against:***
 
-- **Recovery-Secret Risk:** `replaceStuckOperation` validates `keccak256(abi.encodePacked(recoverySecret)) == recoveryKeyHash`. If recoverySecret leaked, an attacker could replace the WOTS key.
+**Recovery:** standalone recovery secret removed from launch core (9A); identity recovery epoch only.
 
 - Compromised off-chain WOTS secret keys or malicious/faulty `nextPkHash` values supplied off-chain if validation misses a case.
 
