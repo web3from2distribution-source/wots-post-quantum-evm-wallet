@@ -1,5 +1,6 @@
 import glob
 import json
+import pathlib
 import sys
 from pathlib import Path
 
@@ -13,20 +14,27 @@ SOURCE_PATHS = {
 }
 
 
-def source_path(artifact):
+def source_path(artifact, artifact_path=None):
     path = artifact.get("ast", {}).get("absolutePath", "")
     path = path.replace("\\", "/")
     root = ROOT.as_posix() + "/"
     if path.startswith(root):
         path = path[len(root) :]
-    return path if path in SOURCE_PATHS else None
+    if path in SOURCE_PATHS:
+        return path
+    if artifact_path:
+        sol = pathlib.Path(artifact_path).parent.name
+        matches = [x for x in SOURCE_PATHS if pathlib.Path(x).name == sol]
+        if len(matches) == 1:
+            return matches[0]
+    return None
 
 
 sizes = {}
 for path in sorted(glob.glob("out/**/*.json", recursive=True)):
     with open(path, encoding="utf-8") as artifact_file:
         artifact = json.load(artifact_file)
-    source = source_path(artifact)
+    source = source_path(artifact, path)
     if source is None:
         continue
 
