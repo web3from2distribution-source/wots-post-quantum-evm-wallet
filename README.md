@@ -1,6 +1,6 @@
 > 49A plain source public; ESTP9 engine itself, very limited logic elsewhere. See ESTP9_ENGINE.md. NOT_DEPLOYED.
-> RULINGS 15-34/50/60: separated modules in src/modules/RulingsModules.sol, see RULINGS_15_34_PROOF.md. Old core swap/NFT use and standalone recovery secret are NON-LAUNCH contradictions (9A/12C); factory 40478B exceeds EIP-170, loophole51 open, modules not wired, not deploy-ready/audited/verified.
-> WARNING (8B/3A/10A/11A/12C): Unaudited prototype, test amounts only. The deployed generation predates rulings 1-14/50 and is not ruling-compliant or exact-match verified for real funds. New-generation source in this tree is not deployed. Swap/NFT use is excluded from launch core (NFT custody only). MetaMask may only quick-create/open and pay gas/storage; it is never vault signing issuer or recovery root. See RULINGS_PROOF.md and LOOPHOLES.md.
+> RULINGS 15-34/50/60: separated modules in src/modules/RulingsModules.sol, see RULINGS_15_34_PROOF.md. Old core removed-path/NFT use and standalone identity recovery are NON-LAUNCH contradictions (9A/12C); factory 40478B exceeds EIP-170, loophole51 open, modules not wired, not deploy-ready/audited/verified.
+> WARNING (8B/3A/10A/11A/12C): Unaudited prototype, test amounts only. The deployed generation predates rulings 1-14/50 and is not ruling-compliant or exact-match verified for real funds. New-generation source in this tree is not deployed. Removed-path/NFT use is excluded from launch core (NFT custody only). MetaMask may only quick-create/open and pay gas/storage; it is never vault signing issuer or recovery root. See RULINGS_PROOF.md and LOOPHOLES.md.
 
 # DBPrecept Post-Quantum EVM Vault (Polygon — Chain ID 137)
 
@@ -20,7 +20,7 @@ Standard Ethereum externally owned accounts (EOAs) rely on ECDSA signatures, whi
 | --- | --- |
 | Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
 
-Three vault/registry pairs have been created through the current factory (`pairCount` 3, 2026-12-11). An earlier pair #0 — created by the previous factory (`0xaf0F8472A30383944D7948eaB7339859aCbC2517`), an older generation without NFT/swap support — has been live since **2026-12-10 15:43 PST**. New vault/registry pairs are created through the factory's `createWallet(...)`. The factory is the deployed entry point for new vaults; see `DEPLOY.md` for the factory-based deployment flow.
+Three vault/registry pairs have been created through the current factory (`pairCount` 3, 2026-12-11). An earlier pair #0 — created by the previous factory (`0xaf0F8472A30383944D7948eaB7339859aCbC2517`), an older generation without NFT/removed-path support — has been live since **2026-12-10 15:43 PST**. New vault/registry pairs are created through the factory's `createWallet(...)`. The factory is the deployed entry point for new vaults; see `DEPLOY.md` for the factory-based deployment flow.
 
 ## How It Works
 
@@ -40,9 +40,9 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
    - The smart account address remains constant across key rotations.
 
-   - If an operation is validated/recorded as pending and stalls or fails to settle, `replaceStuckOperation` can clear the pending digest and install a new WOTS key hash using a `Keccak-256` recovery secret preimage without reusing the exposed main WOTS key.
+   - If an operation is validated/recorded as pending and stalls or fails to settle, `replaceStuckOperation` can clear the pending digest and install a new WOTS key hash using a `Keccak-256` identity recovery preimage without reusing the exposed main WOTS key.
 
-   - **NFT sends and swaps:** The vault also supports permit-gated NFT sends via `executePermittedNFTTransfer(...)` / `sendNFT(...)` and permit-gated swaps via `executePermittedSwap(...)`, `swapExactPolForTokens(...)`, and `swapExactTokensForPol(...)`, alongside POL and ERC-20 transfers via `executePermittedTransfer(...)` / `executePermittedSpend(...)` / `executePermittedBatch(...)`. All of these paths require a valid, unexpired, unrevoked DBPrecept permit.
+   - **NFT sends and removed-paths:** The vault also supports permit-gated NFT sends via `executePermittedNFTTransfer(...)` / `sendNFT(...)` and permit-gated removed-paths via `executePermittedRemoved-path(...)`, `removed-pathExactPolForTokens(...)`, and `removed-pathExactTokensForPol(...)`, alongside POL and ERC-20 transfers via `executePermittedTransfer(...)` / `executePermittedSpend(...)` / `executePermittedBatch(...)`. All of these paths require a valid, unexpired, unrevoked DBPrecept permit.
 
 3. **DBPrecept Permits & Asset Binding (`DBPreceptPermitRegistry.sol`):**
 
@@ -60,13 +60,13 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
 1. Install Foundry (`forge`) and OpenZeppelin contracts (`v5.x`).
 
-2. Place `WOTSVerifier.sol`, `DBPreceptPermitRegistry.sol`, `DBPreceptPQWallet.sol`, and `StorkWalletFactory.sol` in `src/`, and `DBPreceptPQWallet.t.sol`, `DBPreceptNFTSwap.t.sol`, `DBPreceptPolSwap.t.sol`, and `WOTSVerifier.t.sol` in `test/`.
+2. Place `WOTSVerifier.sol`, `DBPreceptPermitRegistry.sol`, `DBPreceptPQWallet.sol`, and `StorkWalletFactory.sol` in `src/`, and `DBPreceptPQWallet.t.sol`, `DBPreceptNFTRemoved-path.t.sol`, `DBPreceptPolRemoved-path.t.sol`, and `WOTSVerifier.t.sol` in `test/`.
 
 3. Run tests locally with `forge test` (with chain ID set to `137` in test setup).
 
 4. The Stork Wallet factory is deployed on Polygon mainnet at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. Create new vault/registry pairs through the factory's `createWallet(...)` — see `DEPLOY.md` for the factory-based deployment flow. Three pairs exist on the current factory; the earlier-generation pair #0 has been live since 2026-12-10.
 
-5. The vault supports NFT sends (`executePermittedNFTTransfer` / `sendNFT`) and swaps (`executePermittedSwap`, `swapExactPolForTokens`, `swapExactTokensForPol`), all gated by DBPrecept permits.
+5. The vault supports NFT sends (`executePermittedNFTTransfer` / `sendNFT`) and removed-paths (`executePermittedRemoved-path`, `removed-pathExactPolForTokens`, `removed-pathExactTokensForPol`), all gated by DBPrecept permits.
 
 6. This system is unaudited — use test amounts only. Do not hold real funds in these contracts until a formal independent security audit is complete.
 
@@ -82,7 +82,7 @@ Three vault/registry pairs have been created through the current factory (`pairC
 
 ***What it does NOT protect against:***
 
-**Recovery:** standalone recovery secret removed from launch core (9A); identity recovery epoch only.
+**Recovery:** standalone identity recovery removed from launch core (9A); identity recovery epoch only.
 
 - Compromised off-chain WOTS secret keys or malicious/faulty `nextPkHash` values supplied off-chain if validation misses a case.
 

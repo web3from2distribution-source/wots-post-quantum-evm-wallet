@@ -18,10 +18,10 @@ The contracts are **fully immutable by design**: there is no `pause()`, no `rota
 | `src/StorkWalletFactory.sol` | Factory that creates wallet/registry pairs on Polygon. Live at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57`. |
 | `src/WOTSVerifier.sol` | WOTS+ (Keccak-256) signature verifier. No constructor args. |
 | `src/DBPreceptPermitRegistry.sol` | DBPrecept permit registry. The issuer can only `issue(...)` and `revoke(...)`. |
-| `src/DBPreceptPQWallet.sol` | ERC-4337 v0.7 smart wallet. WOTS-only authorization. Supports NFT sends and swaps via permit-gated paths. |
+| `src/DBPreceptPQWallet.sol` | ERC-4337 v0.7 smart wallet. WOTS-only authorization. Supports NFT sends and removed-paths via permit-gated paths. |
 | `test/DBPreceptPQWallet.t.sol` | Wallet tests (current version). |
-| `test/DBPreceptNFTSwap.t.sol` | NFT swap tests. |
-| `test/DBPreceptPolSwap.t.sol` | POL swap tests. |
+| `test/DBPreceptNFTRemoved-path.t.sol` | NFT removed-path tests. |
+| `test/DBPreceptPolRemoved-path.t.sol` | POL removed-path tests. |
 | `test/WOTSVerifier.t.sol` | Verifier tests (current version). |
 | `script/Deploy.s.sol` | Direct-deploy script for the three wallet contracts in one broadcast. Retained for the superseded direct-deploy flow; new wallets should be created via the factory. |
 | `script/GenerateKeys.s.sol` | Generates the first WOTS keypair + recovery hash. |
@@ -37,7 +37,7 @@ The factory creates each wallet/registry pair. For each pair:
 2. **DBPreceptPermitRegistry** — deployed by the factory. Its issuer is the address that called the factory (`msg.sender`), and it is bound to the pair's wallet.
 3. **DBPreceptPQWallet** — deployed by the factory. Needs the EntryPoint, verifier, registry, first WOTS public-key hash, and recovery key hash.
 4. **EntryPoint v0.7** — already live on Polygon at `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. You do NOT deploy it. The wallet points at it.
-5. **Key generation (off-chain)** — the first WOTS keypair and the recovery secret are generated before creating a pair. Their hashes go into the factory call. The secret key file is the keys to the wallet.
+5. **Key generation (off-chain)** — the first WOTS keypair and the identity recovery are generated before creating a pair. Their hashes go into the factory call. The secret key file is the keys to the wallet.
 
 The factory deploys each pair deterministically (CREATE2) and records it by `pairId` (0-based). Pair #0 is the first pair created. Use `predictNextWalletAddress()` / `predictNextRegistryAddress()` before creating a pair, and `walletAddress(pairId)` / `registryAddress(pairId)` afterwards, to confirm the addresses.
 
@@ -67,7 +67,7 @@ openssl rand -hex 32   # -> use as WOTS_SEED
 openssl rand -hex 32   # -> use as RECOVERY_SECRET
 ```
 
-Then generate the first WOTS public-key hash and the recovery key hash with `script/GenerateKeys.s.sol` (see `README.md`). Keep the WOTS secret key and the recovery secret offline and backed up — losing them loses the wallet. If the recovery secret leaks, anyone with it can call `replaceStuckOperation` and replace the WOTS key.
+Then generate the first WOTS public-key hash and the recovery key hash with `script/GenerateKeys.s.sol` (see `README.md`). Keep the WOTS secret key and the identity recovery offline and backed up — losing them loses the wallet. If the identity recovery leaks, anyone with it can call `replaceStuckOperation` and replace the WOTS key.
 
 ## Step 2 — Create a wallet pair through the factory
 
@@ -127,13 +127,13 @@ cast send $REGISTRY "issue(address,address,uint256,uint256)" $SPENDER $ASSET $CA
 
 `issue` returns the permit `nonce`. A permit can be revoked at any time by the issuer or the named spender via `revoke(nonce)`.
 
-## Step 6 — First UserOperation, NFT sends, and swaps
+## Step 6 — First UserOperation, NFT sends, and removed-paths
 
 Submit a UserOperation through the ERC-4337 EntryPoint v0.7, signed with the WOTS key for `INITIAL_WOTS_PK_HASH`, rotating to the next WOTS public-key hash. The wallet supports:
 
 - POL and ERC-20 transfers via `executePermittedSpend` / `executePermittedTransfer` / `executePermittedBatch`.
 - NFT sends via `executePermittedNFTTransfer(...)` / `sendNFT(...)`.
-- Swaps via `executePermittedSwap(...)`, `swapExactPolForTokens(...)`, and `swapExactTokensForPol(...)`.
+- Removed-paths via `executePermittedRemoved-path(...)`, `removed-pathExactPolForTokens(...)`, and `removed-pathExactTokensForPol(...)`.
 
 All of these paths require a valid, unexpired, unrevoked DBPrecept permit for the asset being moved.
 
@@ -149,7 +149,7 @@ All of these paths require a valid, unexpired, unrevoked DBPrecept permit for th
 
 - The factory is the deployed entry point for new wallets. `script/Deploy.s.sol` deploys the three wallet contracts directly in one broadcast and is retained for the superseded direct-deploy flow; it does not deploy the factory.
 - The factory's `creationFee` defaults to 0 and its fee recipient / office roles are set at factory deployment. Check `creationFee()` before creating a pair.
-- Keep `PRIVATE_KEY`, the WOTS secret key, and the recovery secret out of the repository and out of shared logs.
+- Keep `PRIVATE_KEY`, the WOTS secret key, and the identity recovery out of the repository and out of shared logs.
 
 ## Final checklist
 

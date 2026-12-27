@@ -37,8 +37,8 @@ contract DBPreceptPQWalletTest is Test {
     address internal recipient = address(0x3001);
     address internal outsider = address(0x4001);
 
-    bytes32 internal recoverySecret = keccak256("DBPRECEPT-RECOVERY-SECRET-01");
-    bytes32 internal recoveryKeyHash;
+    bytes32 internal identityRecovery = keccak256("DBPRECEPT-RECOVERY-SECRET-01");
+    bytes32 internal identityKeyHash;
 
     bytes32[NUM_CHAINS] internal sk0;
     bytes32 internal pkHash0;
@@ -69,7 +69,7 @@ contract DBPreceptPQWalletTest is Test {
     function _issuerPk(uint256 i) internal pure returns (bytes32) { (, bytes32 h) = _issuerKey(i); return h; } function _issuerCommit(address w) internal view returns (bytes32) { address reg = vm.computeCreateAddress(address(this), vm.getNonce(address(this))); return keccak256(abi.encode("STORK-ISSUER-SUCCESSOR-V1", block.chainid, reg, w, 1, _issuerPk(1))); } function _walletCommit(address w) internal view returns (bytes32) { return keccak256(abi.encode("STORK-SUCCESSOR-V1", block.chainid, w, 1, pkHash1)); } function setUp() public {
         vm.chainId(POLYGON_CHAIN_ID);
 
-        recoveryKeyHash = keccak256(abi.encodePacked(recoverySecret));
+        identityKeyHash = keccak256(abi.encodePacked(identityRecovery));
         (sk0, pkHash0) = _generateWotsKeypair(keccak256("KEY_0"));
         (sk1, pkHash1) = _generateWotsKeypair(keccak256("KEY_1"));
         ( , pkHash3) = _generateWotsKeypair(keccak256("STORK-SK3")); (sk2, pkHash2) = _generateWotsKeypair(keccak256("KEY_2"));
