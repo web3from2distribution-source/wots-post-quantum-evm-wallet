@@ -5,3 +5,5 @@
 61A enrollment minimum 10 at least 3 Body 2 Device 2 Context.
 62A replacement delay 72h notice, cancel by login/WOTS.
 63A grace90 export-only90 deletion eligible, recovery core never lapses.
+52A correction: standalone recovery secret removed, not renamed. BAV roster now 20 Knowledge1, replacement undecided. 64B decided.
+64B third-party verifier only State ID authenticity, attestation hash to Stork, raw ID/video never on-chain.
