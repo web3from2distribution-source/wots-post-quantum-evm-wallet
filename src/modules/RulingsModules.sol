@@ -51,7 +51,7 @@ function cancel(bool loginOrWotsProof)external{require(loginOrWotsProof,"login/W
 function execute()external returns(bytes32){P storage p=pending[msg.sender];require(!p.cancelled&&!p.done&&block.timestamp>=p.at,"72h");p.done=true;return p.v;}}
 // 63A grace90 export-only90 then deletion eligible; recovery core never lapses
 contract StorageGrace63{function fileState(uint256 d)external pure returns(uint8){return d<=90?0:d<=180?1:2;}function recoveryCoreLapses()external pure returns(bool){return false;}}
-// 64B third-party verifier only for State ID authenticity; attestation to Stork; raw ID/video never on-chain
+// 64A+B on-device live face fresh challenge no raw retention plus third-party verifier only for State ID authenticity; attestation to Stork; raw ID/video never on-chain
 contract StateIdAttestation64{address public immutable verifier;struct A{bytes32 attestationHash;uint256 expiry;}mapping(address=>A)public attestations;event StateIdAttested(address indexed subject,bytes32 attestationHash,uint256 expiry);constructor(address v){verifier=v;}
 function attest(address subject,bytes32 h,uint256 expiry)external{require(msg.sender==verifier,"third-party only");attestations[subject]=A(h,expiry);emit StateIdAttested(subject,h,expiry);}
 function isAttested(address s)external view returns(bool){return attestations[s].attestationHash!=bytes32(0)&&block.timestamp<=attestations[s].expiry;}}

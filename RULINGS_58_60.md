@@ -7,3 +7,4 @@
 63A grace90 export-only90 deletion eligible, recovery core never lapses.
 52A correction: standalone recovery secret removed, not renamed. BAV roster now 20 Knowledge1, replacement undecided. 64B decided.
 64B third-party verifier only State ID authenticity, attestation hash to Stork, raw ID/video never on-chain.
+64A+B supersedes brief 64B: on-device live face with fresh challenge, no raw retention, plus third-party document verifier attestation. Raw ID/video/face never on-chain, attestation hash only.
