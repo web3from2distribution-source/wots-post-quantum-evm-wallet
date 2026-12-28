@@ -61,3 +61,9 @@ California is the governing-law state (R4). Counsel will set venue and arbitrati
 
 ## Still open
 
+
+## AF1A / AF2C record — 2026-12-28
+
+- **AF2C — counsel after audit, California law:** counsel engagement follows the audit. Governing law is the laws of the State of California (consistent with R4 above); exact venue/forum and any arbitration terms remain for counsel to set before launch. This record does not authorize counsel contact, and no counsel opinion has been obtained.
+- **AF1A — freeze, auditor contact held:** WOTS `main` HEAD `307d11b` is the frozen source reference for audit scoping, as recorded in `docs/AUDIT-LEGAL-PREP.md`. Auditor contact is held, and no code change that breaks the freeze is authorized; documentation-only records such as this one may be added.
+- **Holds unchanged:** no contact, deployment, gas use, signing, spending, or Tim release is authorized by AF1A or AF2C.
