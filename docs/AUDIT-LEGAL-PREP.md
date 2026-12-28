@@ -102,6 +102,9 @@ This is an issue list, not legal advice. Counsel should mark each item: approved
 - [ ] Auditor confirms frozen hash, scope exclusions, retest and publication terms before work starts.
 - [ ] No contact, commissioning, spending, deployment/gas/signing, or Tim release until the relevant boxes above are checked in writing.
 
-## Implemented 2026-12-27 — decided L1B–L5A
+## Implemented 2026-12-27 — decided L1B–L5A, L7A–L12A (L6 held)
+
+- L7A–L12A implemented 2026-12-27 in `docs/LEGAL-TERMS-PRIVACY.md`: uploader solely liable for encrypted uploads with no operator scanning and valid-legal-process-only disclosure/removal; $0.45/GB/year storage rounded up to the nearest MB with a $0.01 minimum, no refunds, taxes included, and prospective-only renewal changes; exact-claim-only plain limits; software only with no custody, yield, or token sale and counsel opinion for later; plain source scrutiny with ESTP9 separate; bounded off-chain operations with withdraw and export always available.
+- L6 (DMCA) is held pending the Tim repository/direct ruling and was not implemented. No contact, spend, deploy, gas, signing, or Tim release was made in this pass.
 
 L1B, L2B, L3A, L4A, and L5A are implemented in `docs/LEGAL-TERMS-PRIVACY.md` with a legal copy-gate test: sole proprietor Arshad Khalil Redd (dbprecept.us), personal liability plain, governing law/venue counsel-filtered and still open; every operator power found disclosed with unknowns plain; exact claim "designed PQ-safe/recoverable, unaudited" with limits plain; biometric/State-ID on-device only with explicit consent and no raw retention/on-chain; minimum data, encrypted metadata, export/delete rights. Earlier undecided wording for L1–L5 is superseded by that file. L6–L12 remain open; L6 is not decided. No contacting, commissioning, spending, deploying, gas, signing, or Tim release is authorized.
