@@ -1,5 +1,36 @@
 # Deploying the WOTS Post-Quantum Wallet to Polygon
 
+Complete Foundry project for the DBPrecept post-quantum ERC-4337 wallet.
+Chain: **Polygon, chain ID 137, gas in POL.** No real funds until audited.
+
+## Current flow - NOT_DEPLOYED (R2A)
+
+The current deployment truth is `NOT_DEPLOYED` (see `DEPLOYED_TRUTH.json`).
+That is the only current flow in this document: there is no current factory
+deployment, wallet-pair creation, or live Stork/WOTS deployment to follow,
+and no step here authorizes a deploy, gas spend, signing, or contact.
+
+Before any future deployment flow can become current, it must be written
+into this main flow together with an updated `DEPLOYED_TRUTH.json`, exact
+contract runtime sizes (see `docs/CONTRACT-RUNTIME-SIZES.md`, gated by
+`scripts/check_sizes.py`), and fresh verification packs. Until then, the
+factory flow below is archived history only.
+
+## Appendix - Historical factory flow (old generation, archived R2A)
+
+Everything below this heading describes the old-generation Stork factory
+flow and recorded historical deployment. It is retained for audit history
+only, is not the current flow, and must not be followed as current
+deployment instructions. The current truth above (`NOT_DEPLOYED`) controls.
+
+### Live deployment (historical, old generation) — factory-based
+
+The Stork Wallet factory is **live on Polygon mainnet** at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` (deployed 2026-12-10). Wallet pair **#0 has been live since 2026-12-10 15:43 PST**. New wallet/registry pairs are created through the factory — do not deploy new direct wallet/registry pairs for production use. The direct-deploy script (`script/Deploy.s.sol`) and the deploy helper (`wots-wallet-deploy-helper.html`) are retained for the superseded direct-deploy flow only.
+
+This codebase is still an **unaudited prototype** — use **test amounts only**. Do **NOT** hold real funds in these contracts until a formal independent security audit is completed.
+
+The contracts are **fully immutable by design**: there is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch. The issuer can only `issue(...)` and `revoke(...)` permits.
+
 > **Current source status: NOT_DEPLOYED; deployment-prep only.** Do not run
 > broadcast, wallet-creation, signing, or gas-spending steps from this document.
 > The dated live-deployment statements and operational walkthrough below are
@@ -17,17 +48,6 @@
 > successorCommitment, identityModule, signingQueue, storageLedger, owner)`.
 > The factory integration test checks those addresses and immutable constructor
 > values end-to-end. Keep all use local until deployment approval.
-
-Complete Foundry project for the DBPrecept post-quantum ERC-4337 wallet.
-Chain: **Polygon, chain ID 137, gas in POL.** No real funds until audited.
-
-## Live deployment — factory-based
-
-The Stork Wallet factory is **live on Polygon mainnet** at `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` (deployed 2026-12-10). Wallet pair **#0 has been live since 2026-12-10 15:43 PST**. New wallet/registry pairs are created through the factory — do not deploy new direct wallet/registry pairs for production use. The direct-deploy script (`script/Deploy.s.sol`) and the deploy helper (`wots-wallet-deploy-helper.html`) are retained for the superseded direct-deploy flow only.
-
-This codebase is still an **unaudited prototype** — use **test amounts only**. Do **NOT** hold real funds in these contracts until a formal independent security audit is completed.
-
-The contracts are **fully immutable by design**: there is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch. The issuer can only `issue(...)` and `revoke(...)` permits.
 
 ## What is in this package
 
@@ -179,7 +199,7 @@ All of these paths require a valid, unexpired, unrevoked DBPrecept permit for th
 - [ ] Wallet funded with test amounts only.
 - [ ] Permit issued by the pair's issuer; first UserOperation succeeds.
 
-## Appendix — Recorded live deployment
+### Recorded live deployment (historical, old generation) - former appendix: — Recorded live deployment
 
 | Item | Value |
 | --- | --- |
