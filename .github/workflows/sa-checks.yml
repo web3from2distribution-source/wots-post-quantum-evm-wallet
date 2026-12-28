@@ -9,4 +9,4 @@ jobs:
         with:
           python-version: '3.12.7'
       - run: python3 tools/sa_checks.py
-      - run: python3 -m unittest tests.test_sa_checks -v
+      - run: python3 -m unittest tests.test_sa_checks tests.test_webauthn_biometric -v

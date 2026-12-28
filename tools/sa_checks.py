@@ -38,9 +38,18 @@ class GitSiblingAdapter:
             if not re.fullmatch(r"[0-9a-f]{40}", str(sha)): raise ValueError(f"sibling {name} not pinned to full SHA")
         return len(self.pins)
 class OpaqueBiometricAdapter:
-    """PARTIAL: interface only. Accepts opaque credential id + assertion hash; rejects raw/vendor biometric data.
-    Platform authenticator verification is not available server-side, so verify() fails closed as PARTIAL."""
+    """SA6B real on-device verifier (tools/webauthn_biometric.py).
+
+    With a WebAuthnBiometricVerifier injected, verify() checks a live,
+    single-use, vault/session/epoch/expiry-bound WebAuthn assertion with
+    mandatory user verification (platform biometric/PIN). Without one it
+    fails closed. Raw/vendor biometric fields are always rejected; no raw
+    biometric is received, retained, or put on-chain (hash receipts only).
+    PARTIAL, plain: attestation "none" + ES256/EdDSA only; live device
+    ceremony/storage/transport are deployment concerns."""
     status="PARTIAL"
+    def __init__(self, verifier=None):
+        self.verifier=verifier
     def enroll(self, payload):
         if not isinstance(payload, dict): raise ValueError("payload must be object")
         bad=RAW & {str(k).lower() for k in payload}
@@ -49,7 +58,11 @@ class OpaqueBiometricAdapter:
         if not cid or not re.fullmatch(r"[0-9a-f]{64}", str(ah or "")): raise ValueError("opaque credential_id and sha256 assertion_hash required")
         return {"credential_id": str(cid), "assertion_hash": ah, "status": self.status}
     def verify(self, payload):
-        self.enroll(payload); raise PartialAdapterError("PARTIAL: platform authenticator verification unavailable; fail closed")
+        if self.verifier is None:
+            self.enroll(payload); raise PartialAdapterError("PARTIAL: no WebAuthn verifier configured; fail closed")
+        if not self.verifier.verify(payload):
+            raise PartialAdapterError("WebAuthn biometric verification failed; fail closed")
+        return True
 ADAPTERS=[JsonRpcAdapter, PackFileAdapter, GitSiblingAdapter, OpaqueBiometricAdapter]
 # --- SA1C claims ---
 def check_claims(root=ROOT):
