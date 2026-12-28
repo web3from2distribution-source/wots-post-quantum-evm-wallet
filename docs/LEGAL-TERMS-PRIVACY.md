@@ -4,7 +4,7 @@ Status: implemented 2026-12-27. Plain-language product copy, not legal advice. W
 
 ## L1B — Sole proprietor
 
-The operator is Arshad Khalil Redd, a sole proprietor, trading/site: dbprecept.us. No corporation or LLC stands between you and the operator. Plainly, a sole proprietor is personally liable for the business's obligations, subject to applicable law and enforceable limits in final counsel-reviewed terms; "as-is" language does not create a separate entity or eliminate liability the law does not allow to be eliminated. Governing law and venue are intentionally not chosen here: they remain open and counsel-filtered, and no jurisdiction, court, arbitration, or waiver is agreed by this document alone.
+The operator is Arshad Khalil Redd, a sole proprietor, trading/site: dbprecept.us. No corporation or LLC stands between you and the operator. Plainly, a sole proprietor is personally liable for the business's obligations, subject to applicable law and enforceable limits in final counsel-reviewed terms; "as-is" language does not create a separate entity or eliminate liability the law does not allow to be eliminated. California is the governing-law state (R4). Counsel will set venue and arbitration later; venue and arbitration are not chosen yet.
 
 ## L2B — Every operator power, disclosed
 
@@ -54,6 +54,10 @@ Published source is available for plain source scrutiny: anyone may read and ins
 
 Bounded operations: the operator may set reasonable rate, size, availability, abuse, security, legal-compliance, and capacity limits on off-chain services, change them prospectively, and suspend abusive off-chain access. Those limits must not trap user assets or data: withdraw and export remain available. A path for users to withdraw self-custodied assets and export their data and any keys they hold remains available even if other off-chain features are limited, suspended, or shut down, subject only to valid legal process, the operation of the relevant chain or network, and the user having their keys and credentials. On shutdown of an off-chain service, the operator will give reasonable notice and an export window where practicable. Because the operator has no custody under L10A, it cannot withdraw assets for a user who has lost their keys.
 
+
+## R4 - Governing law
+
+California is the governing-law state (R4). Counsel will set venue and arbitration later; venue and arbitration are not chosen yet. This records the governing-law state only; it does not choose a venue, court, or arbitration forum, and counsel must set those before launch.
+
 ## Still open
 
-L6 (DMCA) is held pending the Tim repository/direct ruling and is not implemented here. Still open, including governing law/venue (counsel-filtered), audit, insurance, entity/tax, DMCA, accessibility, launch/real funds. Nothing here authorizes contacting/commissioning, spending, deploying, gas, signing, or Tim release.

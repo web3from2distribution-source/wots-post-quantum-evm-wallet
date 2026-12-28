@@ -2,6 +2,7 @@
 set -euo pipefail
 forge build --sizes --skip test > /tmp/sizes.txt
 python3 scripts/check_sizes.py
+python3 tests/test_legal_copy.py
 python3 scripts/make_exact_match_packs.py --check
 ! grep -RInE "function (s[w]ap|sendNFT|replaceStuck)|identityRecovery|impossible to lose|unhackable" src README.md
 echo proof-gates-ok

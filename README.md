@@ -20,21 +20,6 @@ Storage is priced at **$0.45/GB/year**. Size rounds up to the next MB; the minim
 
 Standard Ethereum externally owned accounts (EOAs) rely on ECDSA signatures, which are vulnerable to cryptographic break if sufficiently capable quantum computers emerge. Inspired by the conservative hash-based one-time signature approach of PQSB without altering consensus rules, this vault uses **WOTS+ (Winternitz One-Time Signature)** with **Keccak-256** and **ERC-4337 (EntryPoint v0.7)** on Polygon, paired with **DBPrecept Standard** bounded, expiring, revocable permits. The contracts are **fully immutable by design**: there is no `pause()`, no `rotateIssuer()`, no `rotateRecoveryKey()`, and no kill switch.
 
-## Historical legacy deployment notes (not current source status)
-
-The dated Polygon deployment records in this section describe an earlier
-generation. They are not addresses or deployment evidence for the current
-split-factory source and do not change the current `NOT_DEPLOYED` status.
-Do not use them to submit transactions or claim this source generation is live.
-
-## Historical addresses recorded for the legacy generation (Polygon, Chain ID 137)
-
-| Contract | Address |
-| --- | --- |
-| Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
-
-Historical repository records also list three legacy pairs and an earlier factory. None of these records describe the current split-factory generation; no current-generation pair is deployed.
-
 ## How It Works
 
 1. **WOTS+ Verification & Checksum Endianness (`WOTSVerifier.sol`):**
@@ -104,3 +89,32 @@ script, submit verification, sign, or create wallets from this prep-only tree.
 - ***One-time key ceremony:*** Every valid signature requires rotating to a fresh WOTS public key hash, with the key-file ceremony that goes with it. Deliberate, by design.
 
 - ***Prototype / Audit Status:*** Current split-factory source is **NOT_DEPLOYED** and **NOT_AUDITED**. No real-fund, safety, or audit claim is made.
+
+## Contract runtime sizes (R1A)
+
+Exact runtime sizes for every deploy artifact are published in
+[docs/CONTRACT-RUNTIME-SIZES.md](docs/CONTRACT-RUNTIME-SIZES.md) and gated in CI
+by `scripts/check_sizes.py` (EIP-170, 24,576 bytes, for every deployable
+`src/` contract, including both deployers and the factory). Current
+deployment truth remains `NOT_DEPLOYED`.
+
+| Contract | Runtime bytes |
+| --- | ---: |
+| WalletDeployer | 12,446 |
+| RegistryDeployer | 11,005 |
+| StorkWalletFactory | 4,521 |
+
+## Appendix A - Historical legacy registry (old generation, archived R2A)
+
+The dated Polygon deployment records in this section describe an earlier
+generation. They are not addresses or deployment evidence for the current
+split-factory source and do not change the current `NOT_DEPLOYED` status.
+Do not use them to submit transactions or claim this source generation is live.
+
+## Historical addresses recorded for the legacy generation (Polygon, Chain ID 137)
+
+| Contract | Address |
+| --- | --- |
+| Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
+
+Historical repository records also list three legacy pairs and an earlier factory. None of these records describe the current split-factory generation; no current-generation pair is deployed.
