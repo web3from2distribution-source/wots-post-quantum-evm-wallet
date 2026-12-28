@@ -104,7 +104,7 @@ deployment truth remains `NOT_DEPLOYED`.
 | RegistryDeployer | 11,005 |
 | StorkWalletFactory | 4,521 |
 
-## Appendix A - Historical legacy registry (old generation, archived R2A)
+## Appendix A - Historical legacy deployment and factory flow (old generation, archived R2A)
 
 The dated Polygon deployment records in this section describe an earlier
 generation. They are not addresses or deployment evidence for the current
