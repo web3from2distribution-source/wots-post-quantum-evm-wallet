@@ -1,0 +1,26 @@
+name: slither
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  slither:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Foundry build and test
+        run: |
+          forge build
+          forge test -vv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Slither
+        run: pip install slither-analyzer
+      - name: Run Slither (fail on High/Medium)
+        run: slither . --compile-force-framework foundry --exclude-dependencies --fail-medium
