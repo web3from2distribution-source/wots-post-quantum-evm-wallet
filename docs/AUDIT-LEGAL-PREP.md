@@ -112,3 +112,10 @@ L1B, L2B, L3A, L4A, and L5A are implemented in `docs/LEGAL-TERMS-PRIVACY.md` wit
 ## R4 governing law update
 
 California is the governing-law state (R4). Counsel will set venue and arbitration later; venue and arbitration are not chosen yet. Legal gates must require the California governing-law statement and must not treat venue or arbitration as chosen until counsel sets them.
+
+## AF1A / AF2C record — 2026-12-28
+
+- **AF1A — freeze, auditor contact held:** WOTS `main` HEAD `307d11b` is the frozen source reference for audit scoping, superseding `a0411833` above for this purpose. Auditor contact is held: this record does not authorize contacting, commissioning, or sending materials to any auditor.
+- **Freeze scope:** no code change that breaks the freeze. Documentation-only records such as this one may be added; any change to contracts, scripts, tests, or other code requires a re-freeze and re-scope at a new HEAD before auditor contact.
+- **AF2C — counsel after audit, California law:** counsel engagement follows the audit. Governing law remains the laws of the State of California, as recorded in `docs/LEGAL-TERMS-PRIVACY.md`; exact venue/forum remains for counsel to set. This record does not authorize counsel contact.
+- **Holds unchanged:** no contact, deployment, gas use, signing, spending, or Tim release is authorized by AF1A or AF2C. Status remains `NOT_DEPLOYED` and not audited.
