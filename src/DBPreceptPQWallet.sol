@@ -187,7 +187,7 @@ address public immutable identityModule;address public immutable signingQueue;ad
         if (
             entryPointAddress == address(0) ||
             wotsVerifierAddress == address(0) ||
-            permitRegistryAddress == address(0)
+            permitRegistryAddress == address(0) || identityModule_ == address(0) || signingQueue_ == address(0) || storageLedger_ == address(0) || identityOwner_ == address(0)
         ) {
             revert ZeroAddress();
         }

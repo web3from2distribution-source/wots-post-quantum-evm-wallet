@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: UNLICENSED
-pragma solidity ^0.8.24;import "forge-std/Test.sol";import "../src/modules/RulingsModules.sol";
+pragma solidity 0.8.24;import "forge-std/Test.sol";import "../src/modules/RulingsModules.sol";
 contract RulingsModulesTest is Test{IdentityRecoveryEpoch id;SigningQueue q;StorageMandateLedger s;address me=address(0xA11CE);
 function setUp()public{id=new IdentityRecoveryEpoch();q=new SigningQueue();s=new StorageMandateLedger();vm.startPrank(me);id.enroll(bytes32(uint256(1)));for(uint i=0;i<21;i++){IdentityRecoveryEpoch.Family f=i<8?IdentityRecoveryEpoch.Family.Body:i<16?IdentityRecoveryEpoch.Family.Device:i==16?IdentityRecoveryEpoch.Family.Knowledge:IdentityRecoveryEpoch.Family.Context;id.addSlot(i,f,keccak256(abi.encode(i)));}vm.stopPrank();}
 function proofs(uint n)internal{vm.prank(me);bytes32 c=id.startChallenge(me);for(uint i=0;i<n;i++){vm.prank(me);id.submitProof(me,i,keccak256(abi.encode(c,i,keccak256(abi.encode(i)))),true,true,i==0);}}
