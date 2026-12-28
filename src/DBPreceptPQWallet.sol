@@ -407,7 +407,7 @@ address public immutable identityModule;address public immutable signingQueue;ad
             interfaceId == type(IERC1155Receiver).interfaceId;
     }
 
-    function _payPrefund(uint256 missingAccountFunds) internal {
+    function _payPrefund(uint256 missingAccountFunds) internal { require(msg.sender == entryPoint, "only entrypoint");
         if (missingAccountFunds > 0) {
             (bool success, ) = payable(entryPoint).call{value: missingAccountFunds}("");
             if (!success) revert NativeTransferFailed();
