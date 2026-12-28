@@ -101,3 +101,7 @@ This is an issue list, not legal advice. Counsel should mark each item: approved
 - [ ] Counsel confirms governing law/venue, DMCA agent, custody/no-admin wording, biometric/State ID design, storage/refund/tax wording, uploader terms and exact claims before any public launch copy changes.
 - [ ] Auditor confirms frozen hash, scope exclusions, retest and publication terms before work starts.
 - [ ] No contact, commissioning, spending, deployment/gas/signing, or Tim release until the relevant boxes above are checked in writing.
+
+## Implemented 2026-12-27 — decided L1B–L5A
+
+L1B, L2B, L3A, L4A, and L5A are implemented in `docs/LEGAL-TERMS-PRIVACY.md` with a legal copy-gate test: sole proprietor Arshad Khalil Redd (dbprecept.us), personal liability plain, governing law/venue counsel-filtered and still open; every operator power found disclosed with unknowns plain; exact claim "designed PQ-safe/recoverable, unaudited" with limits plain; biometric/State-ID on-device only with explicit consent and no raw retention/on-chain; minimum data, encrypted metadata, export/delete rights. Earlier undecided wording for L1–L5 is superseded by that file. L6–L12 remain open; L6 is not decided. No contacting, commissioning, spending, deploying, gas, signing, or Tim release is authorized.
