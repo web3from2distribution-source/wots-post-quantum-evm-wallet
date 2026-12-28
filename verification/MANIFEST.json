@@ -1,7 +1,7 @@
 {
  "status": "NOT_DEPLOYED",
- "source_commit": "d6358b5f415390bb8799b0357e6ffc2c766f7649",
- "source_sha256": "47dc8cd0cfade01345f71b71fd1ac7bd64dce52a3579d3a569314754d3c14684",
+ "source_commit": "e679107c1f2cb3bee3f7e279beaa8c77ba213507",
+ "source_sha256": "82c0f0f915ea747c0802945f2b9e228ed35ac7f55c7964a9f3d6a84c5807d8aa",
  "solc": "0.8.24",
  "settings": {
   "optimizer": {
@@ -40,5 +40,5 @@
   "BavContentVault": "none"
  },
  "standard_json": "standard-json-input.json",
- "sha256": "0c87276e559add6ed9522d26e2cbc6cf18960f6d55b4eeb9186f5a34d01f3815"
+ "sha256": "d45f9a5a89abf8a32b5589743175a94997e1f4d8bca8f5af795ce864ee772d05"
 }

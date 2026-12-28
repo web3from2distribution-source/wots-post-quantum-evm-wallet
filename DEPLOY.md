@@ -16,6 +16,63 @@ contract runtime sizes (see `docs/CONTRACT-RUNTIME-SIZES.md`, gated by
 `scripts/check_sizes.py`), and fresh verification packs. Until then, the
 factory flow below is archived history only.
 
+## REV-5A new main-flow deploy runbook / ceremony (future, gated, NOT authorized by this file)
+
+Read this as baby-steps for a FUTURE ceremony only. Today: NOT_DEPLOYED, NOT_AUDITED. Do not deploy, spend gas, sign, contact anyone, or flip any truth file until every gate below is signed off in writing: REV-1 audit freeze on an exact commit, REV-2 counsel venue/arbitration, REV-3A Slither triage in docs/SLITHER_TRIAGE.md, REV-6 immutability acceptance in docs/IMMUTABILITY-EMERGENCY.md, and explicit deploy authorization naming the frozen commit hash. The archived old-generation factory flow in the Appendix must never be followed.
+
+### Inputs: no testnet inputs, deploy-time only
+
+- There are NO testnet inputs in this runbook: no Amoy addresses, no testnet keys, no testnet EntryPoint. script/Deploy.s.sol takes no env inputs; EntryPoint v0.7 is a code constant. If a step seems to need a testnet value, STOP - you are in the wrong flow.
+- Deploy-time inputs are collected fresh at the ceremony, never committed, never pasted into chat/issues/PRs: (1) frozen commit hash, (2) Polygon mainnet RPC URL (chain ID 137), (3) deployer account via hardware wallet / cast account (never a raw private key in .env, shell history, or this repo), (4) PolygonScan API key for verification only, (5) issuer address and first wallet ceremony values (issuerPkHash, issuerSuccessorCommitment, initialPkHash, successorCommitment, identityOwner) generated offline at ceremony time.
+- Two people minimum: Operator (runs commands) and Witness (reads each value back, checks the sheet). Either may call STOP at any step; a STOP ends the ceremony with no broadcast.
+
+### Phase 0 - freeze and prove (no network writes)
+
+1. git checkout <frozen-commit>; git status must be clean; record git rev-parse HEAD on the simulation sheet.
+2. forge build --sizes; python3 scripts/check_sizes.py; forge test; bash scripts/proof_gates.sh; slither . --exclude-dependencies --fail-medium. All green, outputs saved to the ceremony folder.
+3. python3 scripts/make_exact_match_packs.py (regenerate) then --check; record pack hashes. Confirm DEPLOYED_TRUTH.json still says NOT_DEPLOYED.
+4. Confirm solc 0.8.24, optimizer/viaIR settings from foundry.toml, and runtime sizes match docs/CONTRACT-RUNTIME-SIZES.md.
+
+### Phase 1 - deploy-time simulation sheet (fill every cell before broadcast)
+
+| Field | Value (fill at ceremony) | Witness initials |
+|---|---|---|
+| Frozen commit hash | | |
+| Chain ID from RPC (must be 137) | | |
+| Deployer address / nonce / POL balance | | |
+| EntryPoint constant in script | | |
+| Simulated WOTSVerifier address | | |
+| Simulated IdentityRecoveryEpoch / SigningQueue / StorageMandateLedger | | |
+| Simulated WalletDeployer / RegistryDeployer | | |
+| Simulated StorkWalletFactory address | | |
+| Estimated total gas / max POL spend cap | | |
+| Exact-match pack hashes | | |
+| REV-1/2/3A/6 sign-off references | | |
+
+5. Simulate only: forge script script/Deploy.s.sol:Deploy --rpc-url <polygon-rpc> (NO --broadcast). Paste simulated addresses + gas into the sheet. Witness re-runs simulation independently; addresses must match exactly or STOP.
+6. Check deployer balance covers estimate x2 and is below the agreed cap; check nonce; check chain ID is 137 from a second RPC. Any mismatch = STOP.
+
+### Phase 2 - broadcast (only with explicit authorization)
+
+7. Operator reads the authorization aloud (commit, chain, deployer, cap). Witness confirms sheet complete.
+8. forge script script/Deploy.s.sol:Deploy --rpc-url <polygon-rpc> --broadcast --account <deployer-account> --sender <deployer-address>. Sign only on the hardware device; verify the device shows Polygon / chain 137.
+9. Record every tx hash and deployed address in the sheet immediately. If any tx fails or an address differs from simulation, STOP: do not create wallets, do not flip truth, write an incident note.
+
+### Phase 3 - verify each contract on PolygonScan
+
+10. For EACH deployed contract (WOTSVerifier, IdentityRecoveryEpoch, SigningQueue, StorageMandateLedger, WalletDeployer, RegistryDeployer, StorkWalletFactory, and later each wallet + registry pair): forge verify-contract <address> <path:Contract> --chain 137 --constructor-args <exact-args> with the ceremony API key, or upload the exact-match pack from verification/. One contract at a time; tick it off only when PolygonScan shows Verified with exact solc 0.8.24 and matching constructor args.
+11. Read back immutables on PolygonScan for each: factory ENTRY_POINT_V07 / WOTS_VERIFIER / deployers / modules; wallet entryPoint / verifier / registry / modules / identityOwner. Any zero or mismatch = STOP, no funding.
+
+### Phase 4 - smoke (tiny, reversible-first, no real funds)
+
+12. Read-only smoke: factory getters, predicted wallet address vs createWallet return on a throwaway pair, registry issuer, wallet currentWotsPkHash/wotsIndex.
+13. Create ONE smoke wallet pair through the factory with ceremony-generated hashes; verify wallet + registry on PolygonScan (Phase 3); fund with dust only; issue a tiny expiring permit; spend dust; revoke a second permit; run emergencyWithdraw of remaining dust to a fresh address (docs/IMMUTABILITY-EMERGENCY.md). Record every tx hash. Any failure = STOP, no announcement, no truth flip.
+
+### Phase 5 - flip last
+
+14. Only after Phases 0-4 pass: update DEPLOYED_TRUTH.json (status, chain 137, factory + module + deployer addresses, frozen commit, tx hashes, verification links), README current-generation section, and this file, in one PR titled with the frozen commit. The truth flip is the LAST step, never first, and never in the same commit as a contract change.
+15. Announce only after that PR merges and CI is green on main. Keep the simulation sheet, sign-offs, and tx list with the audit package.
+
 ## Appendix - Historical factory flow (old generation, archived R2A)
 
 Everything below this heading describes the old-generation Stork factory

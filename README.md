@@ -100,7 +100,7 @@ deployment truth remains `NOT_DEPLOYED`.
 
 | Contract | Runtime bytes |
 | --- | ---: |
-| WalletDeployer | 12,446 |
+| WalletDeployer | 12,666 |
 | RegistryDeployer | 11,005 |
 | StorkWalletFactory | 4,521 |
 
@@ -118,3 +118,5 @@ Do not use them to submit transactions or claim this source generation is live.
 | Stork Wallet Factory (`StorkWalletFactory.sol`) | `0x4a33F5ed8eB1B6A3c135b3d280D06163aa6F0e57` |
 
 Historical repository records also list three legacy pairs and an earlier factory. None of these records describe the current split-factory generation; no current-generation pair is deployed.
+
+REV-3A Slither triage: docs/SLITHER_TRIAGE.md. REV-5A deploy runbook/ceremony: DEPLOY.md (future, gated, no testnet inputs). REV-6 immutability/no-pause + withdraw-only emergency + exact UI copy: docs/IMMUTABILITY-EMERGENCY.md. NOT_DEPLOYED / NOT_AUDITED.

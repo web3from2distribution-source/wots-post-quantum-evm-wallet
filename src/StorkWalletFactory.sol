@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: UNLICENSED
-pragma solidity ^0.8.24;
+pragma solidity 0.8.24;
 import "./deployers/Deployers.sol";
 interface IIdentityGate{function canCreateVault(address)external view returns(bool);}
 contract StorkWalletFactory{address public immutable ENTRY_POINT_V07;address public immutable WOTS_VERIFIER;

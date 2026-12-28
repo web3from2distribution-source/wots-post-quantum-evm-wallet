@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: UNLICENSED
-pragma solidity ^0.8.24;
+pragma solidity 0.8.24;
 import "../DBPreceptPQWallet.sol";
 import "../DBPreceptPermitRegistry.sol";
 contract WalletDeployer{uint256 public deployCount;
