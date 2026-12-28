@@ -7,19 +7,21 @@ permissions:
   contents: read
 jobs:
   slither:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           submodules: recursive
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
+        with:
+          version: v1.0.0
       - name: Foundry build and test
         run: |
           forge build
           forge test -vv
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: '3.12'
+          python-version: '3.12.7'
       - name: Install Slither
         run: pip install slither-analyzer
       - name: Run Slither (fail on High/Medium)

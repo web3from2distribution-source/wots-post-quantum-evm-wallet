@@ -1,3 +1,5 @@
+**Designed PQ-safe/recoverable, unaudited, NOT_DEPLOYED.** Limits, plain: design intent only, not proven and not guaranteed; no audit; not deployed; do not use with real funds; recovery is not guaranteed; only documented paths are supported and other asset actions are unsupported; costs are not stated as zero.
+
 > **Current source generation: NOT_DEPLOYED (2026-12-27), deployment-prep only.** No deployment, gas spending, signing, release, grant, or audit/legal claim is authorized by this source tree. Dated deployment details retained below refer to legacy historical records, not the current split-factory generation. See `DEPLOY.md` and `docs/RULINGS-78A-80.md`.
 
 > 49A plain source public; ESTP9 engine itself, very limited logic elsewhere. See ESTP9_ENGINE.md. NOT_DEPLOYED.
@@ -40,7 +42,7 @@ Standard Ethereum externally owned accounts (EOAs) rely on ECDSA signatures, whi
 
    - If an operation is validated/recorded as pending and stalls or fails to settle, `replaceStuckOperation` can clear the pending digest and install a new WOTS key hash using a `Keccak-256` identity recovery preimage without reusing the exposed main WOTS key.
 
-   - **NFT sends and removed-paths:** The vault also supports permit-gated NFT sends via `executePermittedNFTTransfer(...)` / `sendNFT(...)` and permit-gated removed-paths via `executePermittedRemoved-path(...)`, `removed-pathExactPolForTokens(...)`, and `removed-pathExactTokensForPol(...)`, alongside POL and ERC-20 transfers via `executePermittedTransfer(...)` / `executePermittedSpend(...)` / `executePermittedBatch(...)`. All of these paths require a valid, unexpired, unrevoked DBPrecept permit.
+   - **Removed paths: NFT sends and asset-exchange paths are excluded from the launch core and are unsupported. POL and ERC-20 transfers via executePermittedTransfer/executePermittedSpend/executePermittedBatch require a valid, unexpired, unrevoked DBPrecept permit.
 
 3. **DBPrecept Permits & Asset Binding (`DBPreceptPermitRegistry.sol`):**
 

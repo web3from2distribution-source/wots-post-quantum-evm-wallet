@@ -39,7 +39,7 @@ def main():
  sizes=collect()
  missing=sorted(REQUIRED-set(sizes))
  if missing and shutil.which('forge'):
-  subprocess.run(['forge','build','--sizes','--skip','test'],check=False,capture_output=True); sizes=collect(); missing=sorted(REQUIRED-set(sizes))
+  subprocess.run(['forge','build','--sizes','--skip','test'],check=True,capture_output=True); sizes=collect(); missing=sorted(REQUIRED-set(sizes))
  if missing: raise SystemExit("FAIL missing required deploy artifacts: "+", ".join(f"{s}:{c}" for s,c in missing))
  oversize=[(k,v) for k,v in sizes.items() if k[0].startswith("src/") and v>LIMIT]
  for (source,contract),size in sorted(sizes.items()): print(f"{size:6d}  {source}:{contract}")
