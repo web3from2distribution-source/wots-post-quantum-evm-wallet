@@ -1,0 +1,18 @@
+name: DV1-DV8 device verifier tests
+on:
+  pull_request:
+    paths: ["tools/dv_devices.py", "tests/test_dv_devices.py", ".github/workflows/dv-devices.yml"]
+  push:
+    branches: [main]
+    paths: ["tools/dv_devices.py", "tests/test_dv_devices.py", ".github/workflows/dv-devices.yml"]
+permissions:
+  contents: read
+jobs:
+  dv-devices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover -s tests -p "test_dv_devices.py" -v
